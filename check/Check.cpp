@@ -7,13 +7,20 @@
 //      The output stays finite and bounded, also with Capture, Strike, Erase and Undo used.
 //   4. The panel: opens at 784 x 672, every control of the plugin has a control on the panel, it draws at several
 //      window sizes (not blank), and the panel's own list of controls matches the plugin's.
+//   5. The title "LEXR" fits its place between the two ornament lines (measured, and in the drawn pixels at three sizes).
+//   6. Text fit: knob labels, frame titles, button texts, drop-down texts, the Scene / Load boxes and the status lines
+//      fit the room they are drawn in (measured with the panel's own fonts; also no text on the frame lines in the pixels).
+//   7. Drawing cost: one 30-a-second update of the live parts against drawing the whole panel, and the cached pictures
+//      are not made again while nothing changes.
 //
 // The build workflow runs it on every push and fails if any check fails.
 // "--snapshot <folder>" writes pictures of the panel. "--write-golden" rewrites the control list file.
 
 #include "PluginEditor.h"
 #include "PluginProcessor.h"
+#include "CeoLayout.h"
 
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <functional>
@@ -301,6 +308,309 @@ static void testPanel()
     std::printf ("panel: opens at %d x %d, all 26 controls on it, draws at 60%%, 100%% and 180%%\n", CeoPanel::kWidth, CeoPanel::kHeight);
 }
 
+
+// ------------------------------------------------------------------------------------------------ 5. the title
+
+static void testTitle()
+{
+    using namespace CeoLayout;
+    juce::SharedResourcePointer<CeoArt> art;       // the panel's own fonts, as long as this runs
+
+    const float w = CeoStyle::widthOf ("LEXR", CeoStyle::fontTitle());
+    const auto bounds = CeoArt::titlePath().getBounds();
+    CHECK (w > 60.0f && w <= titleRight - titleLeft, "title width %.1f fits the title area (%.0f)", w, titleRight - titleLeft);
+    CHECK (bounds.getX() >= titleLeft && bounds.getRight() <= titleRight && std::abs (bounds.getCentreX() - titleCentre) < 4.0f,
+           "title glyphs run from %.1f to %.1f (area %.0f to %.0f, centre %.1f)", bounds.getX(), bounds.getRight(), titleLeft, titleRight, bounds.getCentreX());
+    std::printf ("title \"LEXR\": %.1f of %.0f panel units (glyphs %.1f to %.1f)\n", w, titleRight - titleLeft, bounds.getX(), bounds.getRight());
+
+    for (float s : { 0.6f, 1.0f, 1.8f })
+    {
+        CeoAudioProcessor proc;
+        std::unique_ptr<juce::AudioProcessorEditor> ed (proc.createEditor());
+        ed->setSize (juce::roundToInt (CeoPanel::kWidth * s), juce::roundToInt (CeoPanel::kHeight * s));
+        const auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
+        // in the drawn pixels: the title's gold stays inside its area, and nothing bright sits in the gaps between the
+        // title area and the two ornament lines
+        int spill = 0, inside = 0;
+        for (int y = (int) (10 * s); y < (int) (40 * s); ++y)
+        {
+            for (int x = (int) std::ceil (titleLeft * s); x < (int) (titleRight * s); ++x)
+                if (img.getPixelAt (x, y).getBrightness() > 0.6f) ++inside;
+            for (int x = (int) std::ceil ((ornamentLeftEnd + 1.5f) * s); x < (int) ((titleLeft - 0.5f) * s); ++x)
+                if (img.getPixelAt (x, y).getBrightness() > 0.6f) ++spill;
+            for (int x = (int) std::ceil ((titleRight + 0.5f) * s); x < (int) ((ornamentRightStart - 1.5f) * s); ++x)
+                if (img.getPixelAt (x, y).getBrightness() > 0.6f) ++spill;
+        }
+        CHECK (inside > (int) (40.0f * s * s) && spill == 0, "size %.0f%%: title drawn inside its area (%d lit pixels inside, %d outside)", s * 100.0f, inside, spill);
+    }
+}
+
+// ------------------------------------------------------------------------------------------------ 6. text fit
+
+static void collect (juce::Component& c, std::vector<juce::TextButton*>& buttons, std::vector<juce::ComboBox*>& boxes)
+{
+    if (auto* b = dynamic_cast<juce::TextButton*> (&c)) buttons.push_back (b);
+    if (auto* x = dynamic_cast<juce::ComboBox*> (&c)) boxes.push_back (x);
+    for (auto* child : c.getChildren())
+        collect (*child, buttons, boxes);
+}
+
+// The width of a status line as the panel draws it: Greek letters in the Greek font, the rest in the text font.
+static float mixedWidth (const juce::String& text, const juce::Font& latin, const juce::Font& greek)
+{
+    float w = 0.0f;
+    juce::String run;
+    bool runGreek = false;
+    auto flush = [&] { if (run.isNotEmpty()) w += juce::GlyphArrangement::getStringWidth (runGreek ? greek : latin, run); run.clear(); };
+    for (auto it = text.getCharPointer(); ! it.isEmpty();)
+    {
+        const auto c = it.getAndAdvance();
+        const bool gk = c >= 0x370 && c <= 0x3ff;
+        if (gk != runGreek) { flush(); runGreek = gk; }
+        run += juce::String::charToString (c);
+    }
+    flush();
+    return w;
+}
+
+static void testTextFit()
+{
+    using namespace CeoLayout;
+    using namespace CeoStyle;
+    juce::SharedResourcePointer<CeoArt> art;
+
+    // 1. Knob labels sit inside their section frame (3 units from its edge) and clear of the label next to them.
+    {
+        const auto& table = knobTable();
+        float minEdge = 999.0f, minGap = 999.0f;
+        int bad = 0;
+        for (size_t i = 0; i < table.size(); ++i)
+        {
+            const auto& k = table[i];
+            const float w = widthOf (k.label, knobLabelFont());
+            const float left = (float) k.cx - w * 0.5f, right = (float) k.cx + w * 0.5f;
+            const Frame* home = nullptr;
+            for (const auto& f : frames) if ((float) k.cx > f.x && (float) k.cx < f.x + f.w) home = &f;
+            if (home == nullptr) { ++bad; std::printf ("  %s is in no frame\n", k.label); continue; }
+            const float edge = std::min (left - home->x, home->x + home->w - right);
+            minEdge = std::min (minEdge, edge);
+            if (edge < 3.0f) { ++bad; std::printf ("  %s is %.1f from its frame edge\n", k.label, edge); }
+            for (size_t j = i + 1; j < table.size(); ++j)
+                if (table[j].row == k.row)
+                {
+                    const float w2 = widthOf (table[j].label, knobLabelFont());
+                    const float gap = std::abs ((float) (table[j].cx - k.cx)) - (w + w2) * 0.5f;
+                    minGap = std::min (minGap, gap);
+                    if (gap < 4.0f) { ++bad; std::printf ("  %s and %s are %.1f apart\n", k.label, table[j].label, gap); }
+                }
+        }
+        CHECK (bad == 0, "the 15 knob labels fit their frames and each other (%d problems; least room to a frame edge %.1f, between two labels %.1f)", bad, minEdge, minGap);
+        std::printf ("text fit: knob labels: least room to a frame edge %.1f, between labels %.1f units\n", minEdge, minGap);
+    }
+
+    // 2. Frame titles fit their frame and stay clear of the knob arcs under them.
+    {
+        int bad = 0;
+        const float arcTop = (float) (rowTop (0) + knobSize / 2) - CeoGeo::knobArc;
+        for (const auto& f : frames)
+        {
+            const float tw = widthOf (f.title, frameTitleFont());
+            if (frameTitleInset + tw + 6.0f > f.w - 20.0f) { ++bad; std::printf ("  title %s is too wide for its frame\n", f.title); }
+            if (f.y + 4.0f + 1.5f > arcTop - 2.0f)         { ++bad; std::printf ("  title %s touches the knob arcs\n", f.title); }
+        }
+        CHECK (bad == 0, "the section titles fit their frames and clear the knob arcs (%d problems)", bad);
+    }
+
+    // 3. Buttons, drop-down boxes, and the header boxes: read from the real panel.
+    {
+        CeoAudioProcessor proc;
+        std::unique_ptr<juce::AudioProcessorEditor> ed (proc.createEditor());
+        std::vector<juce::TextButton*> buttons;
+        std::vector<juce::ComboBox*> boxes;
+        collect (*ed, buttons, boxes);
+        CHECK (buttons.size() == 9, "the panel has 9 buttons (found %d)", (int) buttons.size());
+
+        int bad = 0;
+        float least = 999.0f;
+        for (auto* b : buttons)
+        {
+            const bool lampStyle = b->getClickingTogglesState() && b->getHeight() < 40;
+            const auto bt = buttonText (b->getWidth(), b->getHeight(), lampStyle);
+            const float w = widthOf (b->getButtonText(), font (bt.size, false, bt.spacing));
+            // the text is centred (a lamp button's a little to the right of the lamp); 5 units clear at each end
+            const float room = lampStyle ? (float) b->getWidth() - 20.0f - 5.0f - 5.0f : (float) b->getWidth() - 10.0f;
+            const float left = (float) b->getWidth() * 0.5f + (lampStyle ? 5.0f : 0.0f) - w * 0.5f;
+            least = std::min (least, room - w);
+            if (w > room || (lampStyle && left < 20.0f)) { ++bad; std::printf ("  button %s: text %.1f, room %.1f\n", b->getButtonText().toRawUTF8(), w, room); }
+        }
+        CHECK (bad == 0, "every button's text fits inside the button (%d problems; least spare room %.1f)", bad, least);
+        std::printf ("text fit: 9 buttons, least spare room %.1f units\n", least);
+
+        // drop-downs: short lists must show every choice whole; a long list (the 29 scales) may cut a long name with "...",
+        // as long as at least 8 letters show
+        int dropdowns = 0, cutShort = 0, cutLong = 0, tooShortShown = 0;
+        for (auto* box : boxes)
+        {
+            if (box->getBounds() == juce::Rectangle<int> (sceneSlot.x, sceneSlot.y, sceneSlot.w, sceneSlot.h)) continue;
+            if (box->getBounds() == juce::Rectangle<int> (loadWhatSlot.x, loadWhatSlot.y, loadWhatSlot.w, loadWhatSlot.h)) continue;
+            ++dropdowns;
+            const float room = (float) (box->getWidth() - CeoLookAndFeel::comboTextLeft - CeoLookAndFeel::comboTextRight);
+            const bool longList = box->getNumItems() > 6;
+            for (int i = 0; i < box->getNumItems(); ++i)
+            {
+                const auto name = box->getItemText (i);
+                if (widthOf (name, comboFont()) <= room) continue;
+                if (! longList) { ++cutShort; std::printf ("  drop-down choice \"%s\" is too wide (%.1f of %.1f)\n", name.toRawUTF8(), widthOf (name, comboFont()), room); continue; }
+                ++cutLong;
+                if (widthOf (name.substring (0, 8) + juce::String::charToString (0x2026), comboFont()) > room) ++tooShortShown;
+            }
+        }
+        CHECK (dropdowns == 4, "the panel has 4 drop-down boxes (found %d)", dropdowns);
+        CHECK (cutShort == 0, "every choice of the short drop-downs shows whole (%d too wide)", cutShort);
+        CHECK (tooShortShown == 0, "a long scale name that is cut still shows 8 letters (%d show less)", tooShortShown);
+        std::printf ("text fit: 4 drop-downs; %d long scale names are cut with \"...\" in the closed box (the open list shows them whole)\n", cutLong);
+
+        // the Scene box and the Load box: every Load choice fits whole
+        juce::ComboBox* loadWhat = nullptr;
+        for (auto* box : boxes)
+            if (box->getBounds() == juce::Rectangle<int> (loadWhatSlot.x, loadWhatSlot.y, loadWhatSlot.w, loadWhatSlot.h)) loadWhat = box;
+        CHECK (loadWhat != nullptr, "the Load box is on the panel");
+        if (loadWhat != nullptr)
+        {
+            float widest = 0.0f;
+            for (int i = 0; i < 4; ++i)
+            {
+                proc.setLoadWhat (i);
+                juce::MessageManager::getInstance()->runDispatchLoopUntil (120);      // the panel's timer updates the box
+                widest = std::max (widest, widthOf (loadWhat->getText(), comboFont()));
+            }
+            const float room = (float) (loadWhat->getWidth() - CeoLookAndFeel::comboTextLeft - CeoLookAndFeel::comboTextRight);
+            CHECK (widest > 40.0f && widest <= room, "every Load choice fits its box (widest %.1f of %.1f)", widest, room);
+        }
+    }
+
+    // 4. The status lines under the layer frame: the fixed sentences fit the room they are centred in.
+    {
+        const auto a12 = font (12.5f, false, 0.3f), g14 = fontGreek (14.0f), b11 = font (11.0f, false, 0.3f), g12 = fontGreek (12.0f);
+        const juce::String dot = juce::String (juce::CharPointer_UTF8 ("  \xc2\xb7  "));
+        const juce::String linesA[] = { layerName (6) + "  Pick a layer " + layerName (0) + " to " + layerName (5) + " to save or load",
+                                        layerName (1) + "  Not saved to a file: SAVE WAV to keep it",
+                                        layerName (2) + "  empty  -  LOAD WAV to bring a file in",
+                                        layerName (3) + "  recording...",
+                                        layerName (4) + "  linked to stream_04.wav + 3 more (joined)  (file changed since the project was saved)" };
+        const juce::String linesB[] = { "Home: ~/Music/Unofficial Ceo" + dot + "6 layers not saved",
+                                        "(if nothing happens, press Play: Logic must run audio)",
+                                        "Put the Scene folder back, or point Scene at it",
+                                        "Put it back, or point FOLDER... at it" };
+        int bad = 0;
+        float widest = 0.0f;
+        for (const auto& l : linesA) { const float w = mixedWidth (l, a12, g14); widest = std::max (widest, w); if (w > statusW) { ++bad; std::printf ("  status line too wide: %s (%.0f)\n", l.toRawUTF8(), w); } }
+        for (const auto& l : linesB) { const float w = mixedWidth (l, b11, g12); widest = std::max (widest, w); if (w > statusW) { ++bad; std::printf ("  status line too wide: %s (%.0f)\n", l.toRawUTF8(), w); } }
+        CHECK (bad == 0, "the fixed status sentences fit their room (%d too wide; widest %.0f of %.0f)", bad, widest, statusW);
+        std::printf ("text fit: status lines: widest fixed sentence %.0f of %.0f units\n", widest, statusW);
+    }
+
+    // 5. In the drawn pixels: no text sits on a section frame's left or right line.
+    for (float s : { 1.0f, 1.8f })
+    {
+        CeoAudioProcessor proc;
+        std::unique_ptr<juce::AudioProcessorEditor> ed (proc.createEditor());
+        ed->setSize (juce::roundToInt (CeoPanel::kWidth * s), juce::roundToInt (CeoPanel::kHeight * s));
+        const auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
+        int onLines = 0;
+        for (const auto& f : frames)
+            for (int y = (int) ((f.y + 10.0f) * s); y < (int) ((f.y + f.h - 10.0f) * s); ++y)
+                for (float edge : { f.x, f.x + f.w })
+                    for (int x = (int) std::floor ((edge - 1.5f) * s); x <= (int) std::ceil ((edge + 1.5f) * s); ++x)
+                        if (img.getPixelAt (x, y).getBrightness() > 0.8f) ++onLines;
+        CHECK (onLines == 0, "size %.0f%%: no text on the frame lines (%d bright pixels on them)", s * 100.0f, onLines);
+    }
+}
+
+// ------------------------------------------------------------------------------------------------ 7. drawing cost
+
+// What one 30-a-second update of the live parts costs (the stream display with its sparks, the direction lights and
+// the status lines), against drawing the whole panel again from nothing. Software drawing on the check machine, so
+// the numbers are an upper bound for a Mac; they are for comparing one build with another. (The 0.13.0 panel, the
+// "Sparks" look, measured 1.63 ms and 11.81 ms live, 6.98 ms and 44.08 ms whole, at 100% and 180%, on the same kind of machine.)
+static void testDrawingCost()
+{
+    Runner r (48000.0);
+    r.run (0.1);
+    setReal (param (r.proc, CeoParams::capture), 1.0f);
+    r.run (4.0);
+    setReal (param (r.proc, CeoParams::capture), 0.0f);
+    setReal (param (r.proc, CeoParams::intensity), 0.9f);
+    setReal (param (r.proc, CeoParams::scan), 0.4f);
+    setReal (param (r.proc, CeoParams::spray), 0.5f);
+    r.run (0.5);
+
+    const double limitLive[2] = { 8.0, 25.0 };      // ms; 30 updates a second leave 33 ms each
+    int k = 0;
+    for (float s : { 1.0f, 1.8f })
+    {
+        std::unique_ptr<juce::AudioProcessorEditor> edBase (r.proc.createEditor());
+        auto* ed = dynamic_cast<CeoEditor*> (edBase.get());
+        if (ed == nullptr) { CHECK (false, "the panel opens"); return; }
+        ed->setSize (juce::roundToInt (CeoPanel::kWidth * s), juce::roundToInt (CeoPanel::kHeight * s));
+        auto& panel = ed->getPanel();
+        juce::Image img (juce::Image::ARGB, ed->getWidth(), ed->getHeight(), true);
+
+        // the places the panel repaints 30 times a second: the display, the direction lights, the status lines
+        juce::RectangleList<int> live;
+        live.add (juce::Rectangle<int> (CeoLayout::displaySlot.x, CeoLayout::displaySlot.y, CeoLayout::displaySlot.w, CeoLayout::displaySlot.h));
+        live.add (juce::Rectangle<int> (574, 250, 80, 20));
+        live.add (juce::Rectangle<int> ((int) CeoLayout::statusX, CeoLayout::statusRepaintY, (int) CeoLayout::statusW, CeoLayout::statusRepaintH));
+        juce::RectangleList<int> scaled;
+        for (const auto& a : live) scaled.add (a.toFloat().transformedBy (juce::AffineTransform::scale (s)).getSmallestIntegerContainer());
+
+        auto paintWith = [&] (const juce::RectangleList<int>* clip)
+        {
+            juce::Graphics g (img);
+            if (clip != nullptr) g.reduceClipRegion (*clip);
+            ed->paintEntireComponent (g, true);
+        };
+
+        paintWith (nullptr);                                   // first draw: makes every cached picture
+        double liveMs = 0.0;
+        const int n = 40;
+        int mostSparks = 0;
+        for (int i = 0; i < n; ++i)
+        {
+            r.run (0.03);                                      // grains start, as while playing
+            panel.getDisplay().tick();                         // the display takes them up
+            mostSparks = std::max (mostSparks, panel.getDisplay().liveSparks());
+            const auto t0 = std::chrono::steady_clock::now();
+            paintWith (&scaled);
+            liveMs += std::chrono::duration<double, std::milli> (std::chrono::steady_clock::now() - t0).count();
+        }
+        liveMs /= n;
+
+        // nothing changes: the ribbon picture is not made again
+        const int before = panel.getDisplay().ribbonRenders();
+        for (int i = 0; i < 20; ++i) paintWith (&scaled);
+        const int again = panel.getDisplay().ribbonRenders() - before;
+
+        double whole = 0.0;
+        for (int i = 0; i < 8; ++i)
+        {
+            panel.forgetGround();
+            const auto t0 = std::chrono::steady_clock::now();
+            paintWith (nullptr);
+            whole += std::chrono::duration<double, std::milli> (std::chrono::steady_clock::now() - t0).count();
+        }
+        whole /= 8;
+
+        std::printf ("drawing at %.0f%%: live update %.2f ms (up to %d sparks alive), whole panel from nothing %.2f ms\n",
+                     s * 100.0f, liveMs, mostSparks, whole);
+        CHECK (liveMs < limitLive[k], "size %.0f%%: the live update takes %.2f ms (limit %.0f ms; 30 updates a second)", s * 100.0f, liveMs, limitLive[k]);
+        CHECK (liveMs < 0.6 * whole, "size %.0f%%: the live update (%.2f ms) is much lighter than drawing the whole panel (%.2f ms)", s * 100.0f, liveMs, whole);
+        CHECK (mostSparks > 5 && mostSparks <= StreamDisplay::kMaxSparks, "size %.0f%%: sparks were alive while timing (%d, never more than %d)", s * 100.0f, mostSparks, StreamDisplay::kMaxSparks);
+        CHECK (again == 0, "size %.0f%%: the ribbon picture is not made again while nothing changes (%d times)", s * 100.0f, again);
+        ++k;
+    }
+}
+
 // ------------------------------------------------------------------------------------------------ pictures of the panel
 
 static void shoot (CeoAudioProcessor& proc, const juce::File& dir, const char* name, float scale)
@@ -369,6 +679,9 @@ int main (int argc, char** argv)
     testSavedProjects();
     testHosting();
     testPanel();
+    testTitle();
+    testTextFit();
+    testDrawingCost();
 
     std::printf ("plugin checks: %d checks, %d failed\n", checks, failures);
     return failures == 0 ? 0 : 1;

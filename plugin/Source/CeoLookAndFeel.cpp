@@ -6,22 +6,23 @@ CeoLookAndFeel::CeoLookAndFeel()
 {
     using namespace CeoStyle;
 
-    setColour (juce::ComboBox::backgroundColourId,         juce::Colour (0xFF120A05));
-    setColour (juce::ComboBox::textColourId,               menuText());
-    setColour (juce::ComboBox::outlineColourId,            goldRim());
-    setColour (juce::ComboBox::arrowColourId,              lamp());
-    setColour (juce::ComboBox::focusedOutlineColourId,     goldPointer());
+    setColour (juce::ComboBox::backgroundColourId,         panel());
+    setColour (juce::ComboBox::textColourId,               text());
+    setColour (juce::ComboBox::outlineColourId,            gold());
+    setColour (juce::ComboBox::arrowColourId,              gold());
+    setColour (juce::ComboBox::focusedOutlineColourId,     goldText());
 
-    setColour (juce::PopupMenu::backgroundColourId,            background());
-    setColour (juce::PopupMenu::textColourId,                  menuText());
-    setColour (juce::PopupMenu::headerTextColourId,            lettering());
-    setColour (juce::PopupMenu::highlightedBackgroundColourId, goldRim());
-    setColour (juce::PopupMenu::highlightedTextColourId,       background());
+    setColour (juce::PopupMenu::backgroundColourId,            menu());
+    setColour (juce::PopupMenu::textColourId,                  text());
+    setColour (juce::PopupMenu::headerTextColourId,            goldText());
+    setColour (juce::PopupMenu::highlightedBackgroundColourId, lampFill());
+    setColour (juce::PopupMenu::highlightedTextColourId,       text());
 
     // The value bubble shown while a knob is dragged.
-    setColour (juce::BubbleComponent::backgroundColourId,  displayBackground());
-    setColour (juce::BubbleComponent::outlineColourId,     goldRim());
-    setColour (juce::TooltipWindow::textColourId,          menuText());
+    setColour (juce::BubbleComponent::backgroundColourId,  menu());
+    setColour (juce::BubbleComponent::outlineColourId,     gold());
+    setColour (juce::TooltipWindow::textColourId,          text());
+    setColour (juce::Label::textColourId,                  text());
 }
 
 void CeoLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int width, int height, float sliderPos,
@@ -33,25 +34,31 @@ void CeoLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int widt
     const auto centre = juce::Rectangle<float> ((float) x, (float) y, (float) width, (float) height).getCentre();
     const juce::Rectangle<float> box (centre.x - CeoGeo::knobCentre, centre.y - CeoGeo::knobCentre, (float) CeoGeo::knobBox, (float) CeoGeo::knobBox);
 
-    // Cached: shadow, knurled ring, brass cap (the same for every knob) and the scale with its lit part.
+    // Cached: range arc, skirt and cap (the same for every knob).
     g.drawImage (art->knobBody (scale), box);
-    const int lit = juce::jlimit (1, 11, (int) std::floor (sliderPos * 10.0f + 0.0185f) + 1);
-    g.drawImage (art->knobTicks (lit, scale), box);
 
     // Only this is drawn live: a faint ring while the mouse is over or on the knob, and the pointer.
     if (slider.isMouseOverOrDragging())
     {
-        g.setColour (glow().withAlpha (slider.isMouseButtonDown() ? 0.60f : 0.28f));
-        g.drawEllipse (centre.x - 30.5f, centre.y - 30.5f, 61.0f, 61.0f, 1.2f);
+        g.setColour (goldText().withAlpha (slider.isMouseButtonDown() ? 0.60f : 0.28f));
+        g.drawEllipse (centre.x - 33.0f, centre.y - 33.0f, 66.0f, 66.0f, 1.0f);
     }
 
+    const float u = CeoGeo::knobU;
     const float angle = rotaryStartAngle + sliderPos * (rotaryEndAngle - rotaryStartAngle);
     const float s = std::sin (angle), c = -std::cos (angle);
-    juce::Path pointer;
-    pointer.startNewSubPath (centre.x + s * 5.0f,  centre.y + c * 5.0f);
-    pointer.lineTo          (centre.x + s * 22.0f, centre.y + c * 22.0f);
-    g.setColour (juce::Colour (0xFF15100C));
-    g.strokePath (pointer, juce::PathStrokeType (3.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    juce::Path p;
+    p.startNewSubPath (centre.x + s * 5.0f * u,  centre.y + c * 5.0f * u);
+    p.lineTo          (centre.x + s * 15.0f * u, centre.y + c * 15.0f * u);
+    g.setColour (pointer());
+    g.strokePath (p, juce::PathStrokeType (2.0f * u, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+}
+
+// Buttons. A "lamp" button (a switch that is small: Onset, Follow) has a lamp at its left and lights it when on.
+// A big button (Capture, Strike) and any other pill fills with blue while it is on or pressed.
+static bool isLampButton (const juce::Button& b)
+{
+    return b.getClickingTogglesState() && b.getHeight() < 40;
 }
 
 void CeoLookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& button, const juce::Colour&,
@@ -59,109 +66,88 @@ void CeoLookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& butt
 {
     using namespace CeoStyle;
 
-    const bool lit = button.getToggleState() || shouldDrawButtonAsDown;
-    const float alpha = button.isEnabled() ? 1.0f : 0.4f;               // greyed out when it cannot be used now
-    const float radius = 5.0f;
+    const bool lampStyle = isLampButton (button);
+    const bool filled = ! lampStyle && (button.getToggleState() || shouldDrawButtonAsDown);
+    const float alpha = button.isEnabled() ? 1.0f : dimAlpha;       // greyed out when it cannot be used now
+    const auto r = button.getLocalBounds().toFloat().reduced (0.5f);
+    const float radius = r.getHeight() * 0.5f;
 
-    // The body leaves 2 units at the bottom for the drop shadow (a pressed button sinks into it).
-    auto body = button.getLocalBounds().toFloat().reduced (0.5f).withTrimmedBottom (2.0f);
-    if (shouldDrawButtonAsDown)
-        body = body.translated (0.0f, 1.0f);
-    else
+    if (filled)
     {
-        g.setColour (juce::Colours::black.withAlpha (0.5f * alpha));
-        g.fillRoundedRectangle (body.translated (0.0f, 2.0f), radius);
+        g.setColour (lampFill().withMultipliedAlpha (alpha));
+        g.fillRoundedRectangle (r, radius);
     }
-
-    juce::ColourGradient grad (juce::Colour (lit ? 0xFFE9C97F : 0xFF5A3A20), 0.0f, body.getY(),
-                               juce::Colour (lit ? 0xFF8E6A2C : 0xFF22130A), 0.0f, body.getBottom(), false);
-    grad.addColour (0.5, juce::Colour (lit ? 0xFFC39A47 : 0xFF3A2312));
-    g.setGradientFill (grad);
-    g.fillRoundedRectangle (body, radius);
-
-    if (shouldDrawButtonAsHighlighted && ! lit)
+    else if (shouldDrawButtonAsHighlighted && button.isEnabled())
     {
-        g.setColour (juce::Colours::white.withAlpha (0.06f * alpha));
-        g.fillRoundedRectangle (body, radius);
+        g.setColour (juce::Colours::white.withAlpha (0.05f));
+        g.fillRoundedRectangle (r, radius);
     }
-
-    // A lit button also glows a little round the edge.
-    if (lit)
-    {
-        g.setColour (glow().withAlpha (0.35f * alpha));
-        g.drawRoundedRectangle (body.expanded (0.5f), radius + 0.5f, 2.0f);
-    }
-
-    g.setColour ((lit ? litTick() : goldRim()).withMultipliedAlpha (alpha));
-    g.drawRoundedRectangle (body, radius, 1.2f);
-
-    g.setColour (juce::Colours::white.withAlpha ((lit ? 0.45f : 0.2f) * alpha));
-    g.drawLine (body.getX() + 5.0f, body.getY() + 1.8f, body.getRight() - 5.0f, body.getY() + 1.8f, 1.0f);
+    g.setColour ((filled ? lamp() : gold()).withMultipliedAlpha (alpha));
+    g.drawRoundedRectangle (r, radius, filled ? 1.1f : 0.7f);
 }
 
-void CeoLookAndFeel::drawButtonText (juce::Graphics& g, juce::TextButton& button, bool, bool shouldDrawButtonAsDown)
+void CeoLookAndFeel::drawButtonText (juce::Graphics& g, juce::TextButton& button, bool, bool)
 {
     using namespace CeoStyle;
 
-    const bool lit = button.getToggleState() || shouldDrawButtonAsDown;
-    auto area = button.getLocalBounds().toFloat().reduced (3.0f, 0.0f).withTrimmedBottom (2.0f);
-    if (shouldDrawButtonAsDown)
-        area = area.translated (0.0f, 1.0f);
-
-    g.setFont (getTextButtonFont (button, button.getHeight()));
-    g.setColour ((lit ? background() : buttonText()).withMultipliedAlpha (button.isEnabled() ? 1.0f : 0.4f));
-    g.drawText (button.getButtonText(), area, juce::Justification::centred, true);
+    const bool lampStyle = isLampButton (button);
+    const float alpha = button.isEnabled() ? 1.0f : dimAlpha;
+    const auto b = button.getLocalBounds().toFloat();
+    float centreX = b.getCentreX();
+    if (lampStyle)
+    {
+        drawLamp (g, b.getX() + 13.0f, b.getCentreY(), button.getToggleState(), 3.0f, alpha);
+        centreX += 5.0f;
+    }
+    const auto bt = buttonText (button.getWidth(), button.getHeight(), lampStyle);
+    textAt (g, button.getButtonText(), font (bt.size, false, bt.spacing), centreX, b.getCentreY() + bt.size * 0.36f,
+            text().withMultipliedAlpha (alpha));
 }
 
-juce::Font CeoLookAndFeel::getTextButtonFont (juce::TextButton&, int buttonHeight)
+juce::Font CeoLookAndFeel::getTextButtonFont (juce::TextButton& button, int)
 {
-    const float size = buttonHeight >= 40 ? 15.0f : 12.5f;             // Capture and Strike are the big ones
-    return CeoStyle::font (size).withExtraKerningFactor (0.8f / size);
+    const auto bt = CeoStyle::buttonText (button.getWidth(), button.getHeight(), isLampButton (button));
+    return CeoStyle::font (bt.size, false, bt.spacing);
 }
 
 void CeoLookAndFeel::drawComboBox (juce::Graphics& g, int width, int height, bool, int, int, int, int, juce::ComboBox& box)
 {
     using namespace CeoStyle;
 
-    const float alpha = box.isEnabled() ? 1.0f : 0.4f;
+    const float alpha = box.isEnabled() ? 1.0f : dimAlpha;
     const auto r = juce::Rectangle<float> (0.0f, 0.0f, (float) width, (float) height).reduced (0.5f);
+    g.setColour (gold().withMultipliedAlpha (alpha));
+    g.drawRoundedRectangle (r, r.getHeight() * 0.5f, 0.8f);
 
-    // Dark inset with a brass keyline
-    g.setColour (juce::Colour (0xFF120A05).withMultipliedAlpha (alpha));
-    g.fillRoundedRectangle (r, 4.0f);
-    g.setColour (goldRim().withMultipliedAlpha (alpha));
-    g.drawRoundedRectangle (r, 4.0f, 1.1f);
-    g.setColour (juce::Colours::black.withAlpha (0.6f * alpha));
-    g.drawRoundedRectangle (r.reduced (1.0f), 3.0f, 1.0f);
-
-    // Small gold arrow
-    const float cy = (float) height * 0.5f;
-    juce::Path arrow;
-    arrow.addTriangle ((float) width - 16.0f, cy - 2.0f, (float) width - 8.0f, cy - 2.0f, (float) width - 12.0f, cy + 3.0f);
-    g.setColour (lamp().withMultipliedAlpha (alpha));
-    g.fillPath (arrow);
+    juce::Path chevron;
+    const float cx = (float) width - 13.0f, cy = (float) height * 0.5f;
+    chevron.startNewSubPath (cx - 4.0f, cy - 2.5f);
+    chevron.lineTo (cx, cy + 2.5f);
+    chevron.lineTo (cx + 4.0f, cy - 2.5f);
+    g.strokePath (chevron, juce::PathStrokeType (0.9f));
 }
 
 void CeoLookAndFeel::positionComboBoxText (juce::ComboBox& box, juce::Label& label)
 {
-    label.setBounds (8, 1, box.getWidth() - 26, box.getHeight() - 2);
+    label.setBorderSize (juce::BorderSize<int> (0));
+    label.setBounds (comboTextLeft, 0, box.getWidth() - comboTextLeft - comboTextRight, box.getHeight());
     label.setFont (getComboBoxFont (box));
-    label.setJustificationType (juce::Justification::centredLeft);
+    label.setJustificationType (box.getJustificationType());
 }
 
 juce::Font CeoLookAndFeel::getComboBoxFont (juce::ComboBox&)
 {
-    return CeoStyle::font (12.5f);
+    return CeoStyle::comboFont();
 }
 
 juce::Font CeoLookAndFeel::getPopupMenuFont()
 {
-    return CeoStyle::font (13.0f);
+    return CeoStyle::popupFont();
 }
 
 juce::Font CeoLookAndFeel::getSliderPopupFont (juce::Slider&)
 {
-    return CeoStyle::fontMedium (13.0f);
+    return CeoStyle::font (12.0f, true);
 }
 
 void CeoLookAndFeel::drawPopupMenuBackgroundWithOptions (juce::Graphics& g, int width, int height, const juce::PopupMenu::Options&)
@@ -169,20 +155,18 @@ void CeoLookAndFeel::drawPopupMenuBackgroundWithOptions (juce::Graphics& g, int 
     using namespace CeoStyle;
 
     const auto r = juce::Rectangle<float> (0.0f, 0.0f, (float) width, (float) height);
-    g.setGradientFill (juce::ColourGradient (panelTop(), 0.0f, 0.0f, panelBottom(), 0.0f, (float) height, false));
+    g.setColour (menu());
     g.fillRect (r);
-    g.setColour (goldRim());
+    g.setColour (gold());
     g.drawRect (r.reduced (0.5f), 1.0f);
-    g.setColour (juce::Colours::black.withAlpha (0.55f));
-    g.drawRect (r.reduced (1.5f), 1.0f);
 }
 
 void CeoLookAndFeel::drawCornerResizer (juce::Graphics& g, int w, int h, bool isMouseOver, bool isMouseDragging)
 {
-    g.setColour (CeoStyle::goldRim().withAlpha (isMouseOver || isMouseDragging ? 0.9f : 0.45f));
+    g.setColour (CeoStyle::gold().withAlpha (isMouseOver || isMouseDragging ? 0.9f : 0.45f));
     for (int i = 1; i <= 3; ++i)
     {
         const float d = (float) i * 4.0f;
-        g.drawLine ((float) w - d, (float) h - 1.0f, (float) w - 1.0f, (float) h - d, 1.2f);
+        g.drawLine ((float) w - d, (float) h - 1.0f, (float) w - 1.0f, (float) h - d, 1.0f);
     }
 }

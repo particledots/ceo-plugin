@@ -1,29 +1,13 @@
 #include "PluginEditor.h"
 #include <ceo/Mapping.h>
 
-namespace
-{
-    constexpr int kKnobSize   = 60;
-    constexpr int kExtraTop   = 82;     // from the top of a knob to the small control under its label
-    constexpr int kRowPitch   = 116;    // from one knob row to the next
-}
+using CeoLayout::rowTop;
 
 //==============================================================================
-// Layout (all in the fixed 784 x 672 space)
-//   title                                           y 10 to 42
-//   left block (x 20 to 220): Input level / Sense, Hold / Dub, Mod amount / Dry/wet, Output level (alone)
-//   right block (x 564 to 764): Intensity / Grain window, Grain direction / Length, Scan / Spray, Pitch / Pitch deviation
-//   rows 116 apart from y 52; the small controls sit under the label of their knob (y +82)
-//   Pitch Snap menu under Pitch, Pitch Scale menu under Pitch deviation (milestone 8)
-//   layer dial, centre at (392, 212), 2 times the old size
-//   Capture (+ Onset under it) left and Strike (+ Erase, Undo under it) right, under the dial, y 372 to 452
-//   stream display: glass x 112 to 672, y 526 to 652, with a 6 wide bezel round it (component x 106 to 678, y 520 to 658)
+// Layout: see CeoLayout.h (all in the fixed 784 x 672 space). Three framed sections: RECORD & OUTPUT (left knobs),
+// LAYER (the dial, Capture / Onset, Strike / Erase / Undo, SAVE WAV / LOAD WAV / FOLDER...), GRAINS (right knobs);
+// the Scene and Load boxes beside the title; the status lines under the LAYER frame; the stream display at the bottom.
 //==============================================================================
-
-int CeoPanel::rowTop (int row)
-{
-    return 52 + kRowPitch * row;
-}
 
 CeoPanel::CeoPanel (CeoAudioProcessor& p)
     : processor (p),
@@ -31,32 +15,21 @@ CeoPanel::CeoPanel (CeoAudioProcessor& p)
       layerDial (*p.getValueTreeState().getParameter (CeoParams::layer)),
       display (p.getEngine(), p.getValueTreeState())
 {
-    // The 15 knobs. Left block: record and output.
-    addKnob (CeoParams::inputLevel,     "Input level",     kLeftColumn0,     0);
-    addKnob (CeoParams::sense,          "Sense",           kLeftColumn1,     0);
-    addKnob (CeoParams::hold,           "Hold",            kLeftColumn0,     1);
-    addKnob (CeoParams::dub,            "Dub",             kLeftColumn1,     1);
-    addKnob (CeoParams::modAmount,      "Mod amount",      kLeftColumn0,     2);
-    addKnob (CeoParams::dryWet,         "Dry/wet",         kLeftColumn1,     2);
-    addKnob (CeoParams::outputLevel,    "Output level",    kLeftBlockMiddle, 3);
-
-    // Right block: the grains.
-    addKnob (CeoParams::intensity,      "Intensity",       kRightColumn0,    0);
-    addKnob (CeoParams::grainWindow,    "Grain window",    kRightColumn1,    0);
-    addKnob (CeoParams::grainDirection, "Grain direction", kRightColumn0,    1);
-    addKnob (CeoParams::length,         "Length",          kRightColumn1,    1);
-    addKnob (CeoParams::scan,           "Scan",            kRightColumn0,    2);
-    addKnob (CeoParams::spray,          "Spray",           kRightColumn1,    2);
-    setUpPitchReadout (addKnob (CeoParams::pitch, "Pitch", kRightColumn0, 3));
-    addKnob (CeoParams::pitchDeviation, "Pitch deviation", kRightColumn1,    3);
+    // The 15 knobs (CeoLayout::knobTable).
+    for (const auto& k : CeoLayout::knobTable())
+    {
+        auto& knob = addKnob (k.id, k.label, k.cx, k.row);
+        if (juce::String (k.id) == CeoParams::pitch)
+            setUpPitchReadout (knob);
+    }
 
     // Buttons. Capture, Onset and Follow stay on or off. Strike, Erase and Undo act on every click.
-    setUpLatchingButton (captureButton, "Capture", CeoParams::capture,      captureAttachment);
-    setUpLatchingButton (onsetButton,   "Onset",   CeoParams::onsetCapture, onsetAttachment);
-    setUpLatchingButton (followButton,  "Follow",  CeoParams::follow,       followAttachment);
-    setUpClickButton    (strikeButton,  "Strike",  CeoParams::strike);
-    setUpClickButton    (eraseButton,   "Erase",   CeoParams::erase);
-    setUpClickButton    (undoButton,    "Undo",    CeoParams::undo);
+    setUpLatchingButton (captureButton, "CAPTURE", CeoParams::capture,      captureAttachment);
+    setUpLatchingButton (onsetButton,   "ONSET",   CeoParams::onsetCapture, onsetAttachment);
+    setUpLatchingButton (followButton,  "FOLLOW",  CeoParams::follow,       followAttachment);
+    setUpClickButton    (strikeButton,  "STRIKE",  CeoParams::strike);
+    setUpClickButton    (eraseButton,   "ERASE",   CeoParams::erase);
+    setUpClickButton    (undoButton,    "UNDO",    CeoParams::undo);
 
     // Milestone 10: saving and loading layers as WAV files. No parameters: the files are part of the project, not a control.
     saveWavButton.setButtonText ("SAVE WAV");
@@ -187,6 +160,7 @@ void CeoPanel::setUpDropdown (juce::ComboBox& box, const char* parameterId, std:
     controlIds.push_back (parameterId);
     if (auto* choice = dynamic_cast<juce::AudioParameterChoice*> (state.getParameter (parameterId)))
         box.addItemList (choice->choices, 1);
+    box.setJustificationType (juce::Justification::centred);
 
     attachment = std::make_unique<ComboBoxAttachment> (state, parameterId, box);
     addAndMakeVisible (box);
@@ -195,75 +169,81 @@ void CeoPanel::setUpDropdown (juce::ComboBox& box, const char* parameterId, std:
 juce::Rectangle<int> CeoPanel::knobBounds (const KnobCell& cell) const
 {
     // Drawn in an 84 x 84 square round the same centre as the old 60 x 60 knob (its scale ticks reach beyond it).
-    return juce::Rectangle<int> (CeoGeo::knobBox, CeoGeo::knobBox).withCentre ({ cell.centreX, rowTop (cell.row) + kKnobSize / 2 });
+    return juce::Rectangle<int> (CeoGeo::knobBox, CeoGeo::knobBox).withCentre ({ cell.centreX, rowTop (cell.row) + CeoLayout::knobSize / 2 });
 }
 
 juce::Rectangle<int> CeoPanel::ledArea() const
 {
-    const int cx = kRightColumn0;
-    return { cx - 40, rowTop (1) + kExtraTop, 80, 20 };       // under the Grain direction label, clear of the value bubble
+    const int cx = CeoLayout::rightCol0;
+    return { cx - 40, rowTop (1) + CeoLayout::extraDrop, 80, 20 };       // under the Grain direction label, clear of the value bubble
 }
 
 void CeoPanel::resized()
 {
+    using namespace CeoLayout;
+    auto set = [] (juce::Component& c, const Box& b) { c.setBounds (b.x, b.y, b.w, b.h); };
+
     for (auto& cell : knobs)
         cell->knob.setBounds (knobBounds (*cell));
 
     // The layer dial, centred; its middle is at (392, 212).
-    layerDial.setBounds (kWidth / 2 - LayerDial::kWidth / 2, 72, LayerDial::kWidth, LayerDial::kHeight);
+    layerDial.setBounds (panelW / 2 - LayerDial::kWidth / 2, 72, LayerDial::kWidth, LayerDial::kHeight);
 
-    // Under the dial: Capture (and Onset under it) on the left, Strike (and Erase, Undo under it) on the right.
-    captureButton.setBounds (240, 372, 100, 44);
-    onsetButton.setBounds   (240, 424, 100, 28);
-    strikeButton.setBounds  (444, 372, 100, 44);
-    eraseButton.setBounds   (444, 424,  48, 28);
-    undoButton.setBounds    (496, 424,  48, 28);
+    // Under the dial: Capture (and Onset under it) on the left, Strike (and Erase, Undo under it) on the right,
+    // then SAVE WAV, LOAD WAV, FOLDER... (the two status lines are painted under the LAYER frame).
+    set (captureButton, captureSlot);  set (onsetButton, onsetSlot);
+    set (strikeButton, strikeSlot);    set (eraseButton, eraseSlot);    set (undoButton, undoSlot);
+    set (saveWavButton, saveSlot);     set (loadWavButton, loadSlot);   set (folderButton, folderSlot);
 
-    // Milestone 10: SAVE WAV, LOAD WAV, FOLDER... in the free band under Capture and Strike (the two status lines are painted under them).
-    saveWavButton.setBounds (249, 460, 90, 26);
-    loadWavButton.setBounds (347, 460, 90, 26);
-    folderButton.setBounds  (445, 460, 90, 26);
+    // The Scene box and the Load box, in the corners beside the title.
+    set (sceneBox, CeoLayout::sceneSlot);
+    set (loadBox, CeoLayout::loadWhatSlot);
 
-    // Milestone 11: the Scene box and the Load box, in the free corners at the top (the title is in the middle).
-    sceneBox.setBounds (20, 11, 226, 26);
-    loadBox.setBounds  (538, 11, 226, 26);
+    display.setBounds (displaySlot.x, displaySlot.y, CeoGeo::displayW, CeoGeo::displayH);     // the glass stays at x 112, y 526, 560 x 126
 
-    display.setBounds (106, 520, CeoGeo::displayW, CeoGeo::displayH);     // the glass stays at x 112, y 526, 560 x 126
-
-    auto extraUnder = [this] (int row, int centreX, int width, int height)
-    {
-        return juce::Rectangle<int> (width, height).withCentre ({ centreX, rowTop (row) + kExtraTop + height / 2 });
-    };
-    followButton.setBounds (extraUnder (2, kRightColumn0, 76, 24));      // under Scan
-    modTargetBox.setBounds (extraUnder (2, kLeftColumn0, 92, 24));       // under Mod amount
-    inputModeBox.setBounds (extraUnder (0, kLeftColumn1, 92, 24));       // under Sense
-    pitchSnapBox.setBounds  (pitchSnapSlot());                           // under Pitch
-    pitchScaleBox.setBounds (pitchScaleSlot());                          // under Pitch deviation
+    set (followButton, followSlot);                                       // under Scan
+    set (modTargetBox, CeoLayout::modTargetSlot);                         // under Mod amount
+    set (inputModeBox, CeoLayout::inputModeSlot);                         // under Sense
+    set (pitchSnapBox, CeoLayout::pitchSnapSlot);                                   // under Pitch
+    set (pitchScaleBox, CeoLayout::pitchScaleSlot);                                 // under Pitch deviation
 }
 
 void CeoPanel::renderGround (float scale)
 {
     using namespace CeoStyle;
+    using namespace CeoLayout;
 
-    const int pw = juce::jmax (1, juce::roundToInt ((float) kWidth * scale));
-    const int ph = juce::jmax (1, juce::roundToInt ((float) kHeight * scale));
+    const int pw = juce::jmax (1, juce::roundToInt ((float) panelW * scale));
+    const int ph = juce::jmax (1, juce::roundToInt ((float) panelH * scale));
     ground = juce::Image (juce::Image::ARGB, pw, ph, true);
     juce::Graphics g (ground);
-    g.addTransform (juce::AffineTransform::scale ((float) pw / (float) kWidth, (float) ph / (float) kHeight));
+    g.addTransform (juce::AffineTransform::scale ((float) pw / (float) panelW, (float) ph / (float) panelH));
 
-    // Panel, grain, bevel, screws and the title "Ceo" with its grave accent
-    art->paintGround (g, scale);
+    // Black panel, title "LEXR" and its two ornament lines
+    art->paintGround (g);
+
+    // Section frames, each with its title set into the top line
+    for (const auto& f : frames)
+    {
+        g.setColour (gold());
+        g.drawRoundedRectangle (f.x, f.y, f.w, f.h, 10.0f, 0.9f);
+        const juce::String t (f.title);
+        const float tw = widthOf (t, frameTitleFont());
+        const float tx = f.x + frameTitleInset;
+        g.setColour (panel());
+        g.fillRect (tx - 6.0f, f.y - 5.0f, tw + 12.0f, 10.0f);
+        textAt (g, t, frameTitleFont(), tx, f.y + 4.0f, goldText(), juce::Justification::centredLeft);
+    }
 
     // Knob labels
-    g.setColour (lettering());
-    g.setFont (font (12.5f).withExtraKerningFactor (0.5f / 12.5f));
     for (const auto& cell : knobs)
-        g.drawSingleLineText (cell->label, cell->centreX, rowTop (cell->row) + 75, juce::Justification::horizontallyCentred);
+        textAt (g, cell->label, knobLabelFont(), (float) cell->centreX, (float) (rowTop (cell->row) + labelDrop), text());
 }
 
 void CeoPanel::paint (juce::Graphics& g)
 {
     using namespace CeoStyle;
+    using namespace CeoLayout;
 
     // The static art is one cached picture, made at the pixel scale the panel is really shown at.
     const float physical = g.getInternalContext().getPhysicalPixelScaleFactor();
@@ -275,14 +255,14 @@ void CeoPanel::paint (juce::Graphics& g)
     }
     g.drawImage (ground, getLocalBounds().toFloat());
 
-    // The two status lines of milestone 10 (line A: the selected layer's file; line B: the home folder and what is unsaved).
+    // The two status lines (line A: the selected layer's file; line B: the home folder and what is unsaved).
     // Skipped when only a small corner (the direction lights, say) is being repainted.
-    if (g.getClipBounds().intersects (juce::Rectangle<int> (92, 487, kWidth - 184, 34)))
+    if (g.getClipBounds().intersects (juce::Rectangle<int> ((int) statusX, statusRepaintY, (int) statusW, statusRepaintH)))
     {
         g.setColour (statusColour);
-        drawMixedText (g, statusA, juce::Rectangle<float> (92.0f, 487.0f, (float) kWidth - 184.0f, 18.0f), font (12.5f), fontGreek (14.0f));
-        g.setColour (lettering().withAlpha (0.6f));
-        drawMixedText (g, statusB, juce::Rectangle<float> (92.0f, 504.0f, (float) kWidth - 184.0f, 16.0f), font (11.0f), fontGreek (12.0f));
+        drawMixedText (g, statusA, juce::Rectangle<float> (statusX, statusAY, statusW, statusAH), font (12.5f, false, 0.3f), fontGreek (14.0f));
+        g.setColour (muted());
+        drawMixedText (g, statusB, juce::Rectangle<float> (statusX, statusBY, statusW, statusBH), font (11.0f, false, 0.3f), fontGreek (12.0f));
     }
 
     // The two direction lights under Grain direction: backwards on the left, forwards on the right.
@@ -292,24 +272,10 @@ void CeoPanel::paint (juce::Graphics& g)
     const float cy = (float) leds.getCentreY();
     const float cx = (float) leds.getCentreX();
 
-    auto drawLed = [&] (float x, float level)
-    {
-        g.setColour (juce::Colour (0xFF0B0604));
-        g.fillEllipse (x - 4.0f, cy - 4.0f, 8.0f, 8.0f);
-        g.setColour (goldRim().withAlpha (0.6f));
-        g.drawEllipse (x - 4.0f, cy - 4.0f, 8.0f, 8.0f, 1.0f);
-        if (level > 0.5f)
-        {
-            g.setOpacity (level);
-            g.drawImage (art->halo (7), juce::Rectangle<float> (x - 9.0f, cy - 9.0f, 18.0f, 18.0f));
-        }
-        g.setColour (glow().withAlpha (0.15f + 0.85f * level));
-        g.fillEllipse (x - 3.0f, cy - 3.0f, 6.0f, 6.0f);
-    };
-    drawLed (cx - 14.0f, reverse);
-    drawLed (cx + 14.0f, forward);
+    drawLamp (g, cx - 14.0f, cy, reverse > 0.5f, 3.2f, juce::jlimit (0.3f, 1.0f, reverse));
+    drawLamp (g, cx + 14.0f, cy, forward > 0.5f, 3.2f, juce::jlimit (0.3f, 1.0f, forward));
 
-    g.setColour (goldRim().withAlpha (0.8f));
+    g.setColour (gold());
     juce::Path back, fwd;
     // The arrows point outwards: left = backwards, right = forwards.
     back.addTriangle (cx - 27.0f, cy, cx - 22.0f, cy - 3.0f, cx - 22.0f, cy + 3.0f);
@@ -396,12 +362,12 @@ namespace
 void CeoPanel::updateSceneBoxes()
 {
     const auto ss = processor.getSceneStatus();
-    const auto amber = juce::Colour (0xFFE0B050), red = juce::Colour (0xFFD9776F);
+    const auto amber = CeoStyle::amber(), red = CeoStyle::red();
     juce::String t = "Scene: ";
     t << (ss.state == 0 ? juce::String ("none") : ss.name);
     if (ss.state == 2) t << " (changed)";
     if (ss.state == 3) t << " (missing)";
-    const auto colour = ss.state == 2 ? amber : ss.state == 3 ? red : CeoStyle::cream();
+    const auto colour = ss.state == 2 ? amber : ss.state == 3 ? red : CeoStyle::text();
     if (t != sceneBox.getText())
         sceneBox.setText (t, juce::dontSendNotification);
     if (colour != sceneBoxColour)
@@ -580,7 +546,7 @@ void CeoPanel::updateFileStrip()
     const int layer = selectedLayer();
     const bool isOmega = layer >= ceo::kNumLayers;
     const bool recording = engine.anyLayerRecording() || state.getRawParameterValue (CeoParams::capture)->load() > 0.5f;
-    const auto amber = juce::Colour (0xFFE0B050), red = juce::Colour (0xFFD9776F);
+    const auto amber = CeoStyle::amber(), red = CeoStyle::red();
 
     int unsaved = 0;
     for (int i = 0; i < ceo::kNumLayers; ++i)
@@ -594,12 +560,12 @@ void CeoPanel::updateFileStrip()
                    + (unsaved == 0 ? juce::String ("all saved") : juce::String (unsaved) + (unsaved == 1 ? " layer not saved" : " layers not saved"));
 
     juce::String a;
-    auto colour = cream();
+    auto colour = text();
     bool busy = false;
     if (isOmega)
     {
         a = layerName (6) + "  Pick a layer " + layerName (0) + " to " + layerName (5) + " to save or load";
-        colour = cream().withAlpha (0.7f);
+        colour = text().withAlpha (0.7f);
     }
     else
     {
@@ -614,9 +580,9 @@ void CeoPanel::updateFileStrip()
                                 { a = head + msg; colour = red; b = "Put it back, or point FOLDER... at it"; }
         else if (li.status == ceo::LayerLibrary::Failed)
                                 { a = head + msg; colour = red; }
-        else if (li.bound)      { a = head + "linked to " + name + (li.files > 1 ? " + " + juce::String (li.files - 1) + " more (joined)" : juce::String()) + (li.status == ceo::LayerLibrary::Changed ? "  (file changed since the project was saved)" : ""); colour = li.status == ceo::LayerLibrary::Changed ? amber : cream(); }
+        else if (li.bound)      { a = head + "linked to " + name + (li.files > 1 ? " + " + juce::String (li.files - 1) + " more (joined)" : juce::String()) + (li.status == ceo::LayerLibrary::Changed ? "  (file changed since the project was saved)" : ""); colour = li.status == ceo::LayerLibrary::Changed ? amber : text(); }
         else if (li.unsaved)    { a = head + "Not saved to a file: SAVE WAV to keep it"; colour = amber; }
-        else                    { a = head + "empty  -  LOAD WAV to bring a file in"; colour = cream().withAlpha (0.7f); }
+        else                    { a = head + "empty  -  LOAD WAV to bring a file in"; colour = text().withAlpha (0.7f); }
     }
     if (recording && ! isOmega && ! busy)
         a = layerName (layer) + "  recording...";
@@ -646,7 +612,7 @@ void CeoPanel::updateFileStrip()
     if (a != statusA || b != statusB || colour != statusColour)
     {
         statusA = a; statusB = b; statusColour = colour;
-        repaint (92, 487, kWidth - 184, 34);
+        repaint ((int) CeoLayout::statusX, CeoLayout::statusRepaintY, (int) CeoLayout::statusW, CeoLayout::statusRepaintH);
     }
 }
 
@@ -695,7 +661,7 @@ CeoEditor::~CeoEditor()
 
 void CeoEditor::paint (juce::Graphics& g)
 {
-    g.fillAll (CeoStyle::windowBackground());
+    g.fillAll (CeoStyle::window());
 }
 
 void CeoEditor::resized()

@@ -1,4 +1,4 @@
-# The Ceo plugin wrapper: what Logic sees (AU / VST3) and the controls.
+# The Lexr (was Ceo) plugin wrapper: what Logic sees (AU / VST3) and the controls. The CMake target and the codes stay "Ceo".
 # The sound itself lives in ../engine.
 
 juce_add_plugin(Ceo
@@ -7,7 +7,7 @@ juce_add_plugin(Ceo
     PLUGIN_MANUFACTURER_CODE    Pdot
     PLUGIN_CODE                 Ceo1
     FORMATS                     AU VST3
-    PRODUCT_NAME                "Ceo"
+    PRODUCT_NAME                "Lexr"
     IS_SYNTH                    FALSE
     NEEDS_MIDI_INPUT            FALSE
     NEEDS_MIDI_OUTPUT           FALSE
@@ -36,11 +36,11 @@ target_sources(Ceo PRIVATE
     Source/ReduceMotion.cpp
 )
 
-# Option C "Sparks" look (milestone 13): the fonts are built into the plugin (SIL Open Font License, see Fonts/OFL.txt).
+# Gold sections look: the fonts are built into the plugin (SIL Open Font License, see Fonts/OFL.txt).
 juce_add_binary_data(CeoFonts SOURCES
-    Fonts/Jost-Regular.ttf
-    Fonts/Jost-Medium.ttf
-    Fonts/Jost-Italic.ttf
+    Fonts/SpaceGrotesk-Regular.ttf
+    Fonts/SpaceGrotesk-Medium.ttf
+    Fonts/Marcellus-Regular.ttf
     Fonts/DidactGothic-Regular.ttf
 )
 

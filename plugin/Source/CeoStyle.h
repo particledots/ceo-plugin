@@ -1,5 +1,6 @@
-// Colours, fonts and small text helpers of the Ceo panel: option C "Sparks" (milestone 13).
-// Values come from claude/ceo-look-option-c-spec.md (brass workshop on dark brown, phosphor stream display).
+// Colours, fonts and text helpers of the Lexr panel: the "gold sections" look of the Anamnesis plugin
+// (black panel, gold hairline frames and flow lines, cream knob caps on black skirts, blue lamps).
+// The layer colours are kept: they say which layer is which (dial jewels, display ribbon, sparks).
 
 #pragma once
 
@@ -7,27 +8,27 @@
 
 namespace CeoStyle
 {
-    // Panel and metal
-    inline juce::Colour windowBackground()  { return juce::Colour (0xFF0B0807); }   // behind the rounded panel corners
-    inline juce::Colour panelTop()          { return juce::Colour (0xFF2B2019); }
-    inline juce::Colour panelBottom()       { return juce::Colour (0xFF18110D); }
-    inline juce::Colour background()        { return juce::Colour (0xFF1C1411); }   // drop-down menus; text on a lit button
-    inline juce::Colour border()            { return juce::Colour (0xFF7A5630); }   // outer edge of the panel
-    inline juce::Colour knobFill()          { return juce::Colour (0xFF3A2619); }   // middle of a button
-    inline juce::Colour goldRim()           { return juce::Colour (0xFFB8903F); }   // brass keyline
-    inline juce::Colour goldPointer()       { return juce::Colour (0xFFFFEDB0); }   // knob pointer
-    inline juce::Colour lamp()              { return juce::Colour (0xFFE3BE6A); }   // little lamps, menu arrows
-    inline juce::Colour glow()              { return juce::Colour (0xFFFFD98A); }   // lit scale ticks, halos
-    inline juce::Colour litTick()           { return juce::Colour (0xFFFFE7A0); }
-    inline juce::Colour dimTick()           { return juce::Colour (0xFF7A5A30); }
-    inline juce::Colour lettering()         { return juce::Colour (0xFFDCB968); }   // labels
-    inline juce::Colour buttonText()        { return juce::Colour (0xFFF0D487); }
-    inline juce::Colour menuText()          { return juce::Colour (0xFFE3C777); }
-    inline juce::Colour greekDim()          { return juce::Colour (0xFFC9A456); }   // layer letters, not selected
-    inline juce::Colour greekSelected()     { return juce::Colour (0xFFFFF1C4); }
-    inline juce::Colour displayBackground() { return juce::Colour (0xFF0E0A07); }   // glass
-    inline juce::Colour cream()             { return juce::Colour (0xFFE8D9A8); }
-    inline juce::Colour amberNeedle()       { return juce::Colour (0xFFFFD58A); }   // Scan marker
+    inline juce::Colour panel()       { return juce::Colour (0xFF0B0B0C); }
+    inline juce::Colour window()      { return juce::Colour (0xFF0B0B0C); }   // behind the rounded panel corners
+    inline juce::Colour gold()        { return juce::Colour (0xFFB08D57); }   // frames, lines, outlines
+    inline juce::Colour goldText()    { return juce::Colour (0xFFD4B27A); }   // the title, section titles, layer letters
+    inline juce::Colour text()        { return juce::Colour (0xFFE8E1D0); }   // labels, chosen settings
+    inline juce::Colour soft()        { return juce::Colour (0xFFB5AC98); }
+    inline juce::Colour muted()       { return juce::Colour (0xFFA39886); }   // secondary text, lamps that are off
+    inline juce::Colour lamp()        { return juce::Colour (0xFF4C9BFF); }   // lit lamps, the Scan needle
+    inline juce::Colour lampText()    { return juce::Colour (0xFF7DB6FF); }
+    inline juce::Colour lampFill()    { return juce::Colour (0xFF1B3A66); }   // a lit or pressed button
+    inline juce::Colour skirt()       { return juce::Colour (0xFF121212); }   // knob skirts
+    inline juce::Colour skirtLine()   { return juce::Colour (0xFF2E2A22); }
+    inline juce::Colour cap()         { return juce::Colour (0xFFE9E2D2); }   // knob caps
+    inline juce::Colour capLine()     { return juce::Colour (0xFFBFB6A2); }
+    inline juce::Colour pointer()     { return juce::Colour (0xFF161514); }
+    inline juce::Colour menu()        { return juce::Colour (0xFF16161A); }   // pop-up menus, value bubble
+    inline juce::Colour glass()       { return juce::Colour (0xFF08080A); }   // the stream display
+    inline juce::Colour amber()       { return juce::Colour (0xFFE0B050); }   // a status that needs attention
+    inline juce::Colour red()         { return juce::Colour (0xFFD9776F); }   // a status that is wrong
+
+    inline constexpr float dimAlpha = 0.4f;           // a control that cannot be used at the moment
 
     // Layer colours: alpha, beta, gamma, delta, epsilon, zeta, then Omega (index 6).
     inline juce::Colour layerColour (int index)
@@ -43,12 +44,69 @@ namespace CeoStyle
         return juce::String::fromUTF8 (utf8[juce::jlimit (0, 6, index)]);
     }
 
-    // Fonts (built into the plugin, see CeoArt). Sizes are in panel units, like the mockup's SVG font sizes.
-    juce::Font font (float size);                 // Jost: labels, buttons, menus, status lines
-    juce::Font fontMedium (float size);           // Jost Medium
-    juce::Font fontItalic (float size);           // Jost Italic
-    juce::Font fontTitle (float size);            // Jost Medium: the title
-    juce::Font fontGreek (float size);            // Didact Gothic, Greek letters only
+    // Fonts (built into the plugin, see CeoArt). Sizes are in panel units. spacing = extra letter spacing in units.
+    juce::Font font (float size, bool medium = false, float spacing = 0.0f);   // Space Grotesk: all text
+    juce::Font fontTitle();                                                    // Marcellus: the title
+    juce::Font fontGreek (float size);                                         // Didact Gothic, Greek letters only
+
+    inline float widthOf (const juce::String& s, const juce::Font& f)
+    {
+        juce::GlyphArrangement ga;
+        ga.addLineOfText (f, s, 0.0f, 0.0f);
+        return ga.getBoundingBox (0, -1, true).getWidth();
+    }
+    inline float textWidth (const juce::String& s, float size, bool medium = false, float spacing = 0.0f)
+    {
+        return widthOf (s, font (size, medium, spacing));
+    }
+
+    // Text with y as its baseline (x = the left end, the middle or the right end, as 'just' says).
+    inline void textAt (juce::Graphics& g, const juce::String& s, const juce::Font& f, float x, float y, juce::Colour c,
+                        juce::Justification just = juce::Justification::centred)
+    {
+        g.setColour (c);
+        g.setFont (f);
+        const float asc = f.getAscent(), h = f.getHeight(), w = 600.0f;
+        juce::Rectangle<float> r;
+        if (just == juce::Justification::centredLeft)       r = { x, y - asc, w, h };
+        else if (just == juce::Justification::centredRight) r = { x - w, y - asc, w, h };
+        else                                                 r = { x - w * 0.5f, y - asc, w, h };
+        g.drawText (s, r, just, false);
+    }
+
+    // A lamp: lit = blue with a soft halo ('level' 0..1 dims it); off = a thin ring.
+    inline void drawLamp (juce::Graphics& g, float cx, float cy, bool lit, float r = 3.2f, float level = 1.0f)
+    {
+        if (lit)
+        {
+            g.setColour (lamp().withAlpha (0.22f * level));
+            g.fillEllipse (cx - r * 2.2f, cy - r * 2.2f, r * 4.4f, r * 4.4f);
+            g.setColour (lamp().withAlpha (level));
+            g.fillEllipse (cx - r, cy - r, r * 2.0f, r * 2.0f);
+        }
+        else
+        {
+            g.setColour (muted());
+            g.drawEllipse (cx - r + 0.3f, cy - r + 0.3f, r * 2.0f - 0.6f, r * 2.0f - 0.6f, 0.9f);
+        }
+    }
+
+    // The font of a button's text, from its size (used by the look and by CeoCheck's text-fit check).
+    // Big buttons (Capture, Strike): 12 units; narrow ones (Erase, Undo): 10; lamp buttons (Onset, Follow): 10; the rest 10.5.
+    struct ButtonText { float size; float spacing; };
+    inline ButtonText buttonText (int width, int height, bool lampStyle)
+    {
+        if (height >= 40) return { 12.0f, 1.4f };
+        if (lampStyle)    return { 10.0f, 1.0f };
+        if (width <= 60)  return { 10.0f, 0.6f };
+        return { 10.5f, 1.0f };
+    }
+
+    // Drop-down box text (closed): 11 units. Long choices are cut with "..." by the box.
+    inline juce::Font comboFont() { return font (11.0f, false, 0.4f); }
+    inline juce::Font popupFont() { return font (12.0f, false, 0.3f); }
+    inline juce::Font knobLabelFont() { return font (10.0f, false, 0.8f); }
+    inline juce::Font frameTitleFont() { return font (11.0f, false, 2.0f); }
 
     // Draws one line of text centred in 'area'. Greek letters (the layer names in the status line) are drawn
     // with the Greek font, everything else with 'latin'. If the line is too wide it is cut with "...".

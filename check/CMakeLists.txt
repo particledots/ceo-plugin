@@ -3,9 +3,9 @@
 # Not part of the plugin; the build workflow runs it on every push.
 
 juce_add_binary_data(CeoCheckFonts SOURCES
-    ../plugin/Fonts/Jost-Regular.ttf
-    ../plugin/Fonts/Jost-Medium.ttf
-    ../plugin/Fonts/Jost-Italic.ttf
+    ../plugin/Fonts/SpaceGrotesk-Regular.ttf
+    ../plugin/Fonts/SpaceGrotesk-Medium.ttf
+    ../plugin/Fonts/Marcellus-Regular.ttf
     ../plugin/Fonts/DidactGothic-Regular.ttf
 )
 
@@ -36,7 +36,7 @@ target_compile_definitions(CeoCheck PRIVATE
     JUCE_JACK=0
     JUCE_MODAL_LOOPS_PERMITTED=1
     CEO_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/golden"
-    JucePlugin_Name="Ceo"
+    JucePlugin_Name="Lexr"
     JucePlugin_VersionString="${PROJECT_VERSION}"
 )
 

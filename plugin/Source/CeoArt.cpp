@@ -1,5 +1,7 @@
 #include "CeoArt.h"
 
+#include "CeoLayout.h"
+
 #include <BinaryData.h>
 #include <cmath>
 #include <vector>
@@ -8,53 +10,10 @@ namespace
 {
     CeoArt* gCurrent = nullptr;
 
-    juce::Colour blackA (float a) { return juce::Colours::black.withAlpha (a); }
-    juce::Colour whiteA (float a) { return juce::Colours::white.withAlpha (a); }
-
     juce::Point<float> polar (float cx, float cy, float r, float degrees)
     {
         const float a = juce::degreesToRadians (degrees);
         return { cx + r * std::sin (a), cy - r * std::cos (a) };
-    }
-
-    // The soft dark pool under a round control: solid black 65% to 55% of the radius, then fading out.
-    void softShadow (juce::Graphics& g, float cx, float cy, float r)
-    {
-        juce::ColourGradient grad (blackA (0.65f), cx, cy, blackA (0.0f), cx + r, cy, true);
-        grad.addColour (0.55, blackA (0.65f));
-        g.setGradientFill (grad);
-        g.fillEllipse (cx - r, cy - r, r * 2.0f, r * 2.0f);
-    }
-
-    // The brass cap: radial gradient with the light coming from the upper left (as in the mockup).
-    juce::ColourGradient brassCap (float cx, float cy, float r)
-    {
-        const float d = r * 2.0f;
-        const float fx = cx - r + 0.38f * d, fy = cy - r + 0.30f * d;
-        juce::ColourGradient grad (juce::Colour (0xFFC79A4A), fx, fy, juce::Colour (0xFF2C1A0A), fx + 0.9f * d, fy, true);
-        grad.addColour (0.5, juce::Colour (0xFF6C4A20));
-        return grad;
-    }
-
-    // Brass for keylines: light to dark along the diagonal of 'area'.
-    juce::ColourGradient brassLine (juce::Rectangle<float> area, float alpha = 1.0f)
-    {
-        juce::ColourGradient grad (juce::Colour (0xFFF3DC96).withAlpha (alpha), area.getTopLeft(),
-                                   juce::Colour (0xFF6E5020).withAlpha (alpha), area.getBottomRight(), false);
-        grad.addColour (0.5, juce::Colour (0xFFB8903F).withAlpha (alpha));
-        return grad;
-    }
-
-    // A ring of short lines (the knurling on knobs and the dial).
-    void knurl (juce::Graphics& g, float cx, float cy, float rInner, float rOuter, int count, float width)
-    {
-        for (int t = 0; t < count; ++t)
-        {
-            const float deg = (float) t * 360.0f / (float) count;
-            const auto a = polar (cx, cy, rInner, deg), b = polar (cx, cy, rOuter, deg);
-            g.setColour (juce::Colour (0xFFD9B36B).withAlpha ((t % 2 == 0) ? 0.75f : 0.30f));
-            g.drawLine (a.x, a.y, b.x, b.y, width);
-        }
     }
 }
 
@@ -62,12 +21,11 @@ namespace
 CeoArt::CeoArt()
 {
     // The fonts built into the plugin (see plugin/Fonts and plugin/CMakeLists.txt). To use other fonts,
-    // put different files there (or change these six lines).
-    jostRegular = juce::Typeface::createSystemTypefaceFor (BinaryData::JostRegular_ttf,                  (size_t) BinaryData::JostRegular_ttfSize);
-    jostMed     = juce::Typeface::createSystemTypefaceFor (BinaryData::JostMedium_ttf,                   (size_t) BinaryData::JostMedium_ttfSize);
-    jostIt      = juce::Typeface::createSystemTypefaceFor (BinaryData::JostItalic_ttf,                   (size_t) BinaryData::JostItalic_ttfSize);
-    titleFace   = juce::Typeface::createSystemTypefaceFor (BinaryData::JostMedium_ttf, (size_t) BinaryData::JostMedium_ttfSize);
-    greekFace   = juce::Typeface::createSystemTypefaceFor (BinaryData::DidactGothicRegular_ttf,       (size_t) BinaryData::DidactGothicRegular_ttfSize);
+    // put different files there (or change these four lines).
+    bodyRegular = juce::Typeface::createSystemTypefaceFor (BinaryData::SpaceGroteskRegular_ttf, (size_t) BinaryData::SpaceGroteskRegular_ttfSize);
+    bodyMed     = juce::Typeface::createSystemTypefaceFor (BinaryData::SpaceGroteskMedium_ttf,  (size_t) BinaryData::SpaceGroteskMedium_ttfSize);
+    titleFace   = juce::Typeface::createSystemTypefaceFor (BinaryData::MarcellusRegular_ttf,    (size_t) BinaryData::MarcellusRegular_ttfSize);
+    greekFace   = juce::Typeface::createSystemTypefaceFor (BinaryData::DidactGothicRegular_ttf, (size_t) BinaryData::DidactGothicRegular_ttfSize);
 
     if (gCurrent == nullptr)
         gCurrent = this;
@@ -92,11 +50,9 @@ static juce::Font makeFont (const juce::Typeface::Ptr& face, float size)
     return juce::Font (juce::FontOptions (face).withPointHeight (size));
 }
 
-juce::Font CeoArt::jost (float size) const       { return makeFont (jostRegular, size); }
-juce::Font CeoArt::jostMedium (float size) const { return makeFont (jostMed, size); }
-juce::Font CeoArt::jostItalic (float size) const { return makeFont (jostIt, size); }
-juce::Font CeoArt::title (float size) const      { return makeFont (titleFace, size); }
-juce::Font CeoArt::greek (float size) const      { return makeFont (greekFace, size); }
+juce::Font CeoArt::body (float size, bool medium) const { return makeFont (medium ? bodyMed : bodyRegular, size); }
+juce::Font CeoArt::title (float size) const                { return makeFont (titleFace, size); }
+juce::Font CeoArt::greek (float size) const                { return makeFont (greekFace, size); }
 
 float CeoArt::quantise (float physicalScale) noexcept
 {
@@ -129,12 +85,6 @@ const juce::Image& CeoArt::knobBody (float ps)
     return ensure (knobBodyCache, ps, CeoGeo::knobBox, CeoGeo::knobBox, [this] (juce::Graphics& g) { paintKnobBody (g); });
 }
 
-const juce::Image& CeoArt::knobTicks (int lit, float ps)
-{
-    lit = juce::jlimit (0, 11, lit);
-    return ensure (tickCache[lit], ps, CeoGeo::knobBox, CeoGeo::knobBox, [this, lit] (juce::Graphics& g) { paintKnobTicks (g, lit); });
-}
-
 const juce::Image& CeoArt::dialBody (float ps)
 {
     return ensure (dialBodyCache, ps, CeoGeo::dialW, CeoGeo::dialH, [this] (juce::Graphics& g) { paintDialBody (g); });
@@ -145,11 +95,6 @@ const juce::Image& CeoArt::displayBack (float ps)
     return ensure (displayBackCache, ps, CeoGeo::displayW, CeoGeo::displayH, [this] (juce::Graphics& g) { paintDisplayBack (g); });
 }
 
-const juce::Image& CeoArt::displayOverlay (float ps)
-{
-    return ensure (displayOverlayCache, ps, CeoGeo::displayW, CeoGeo::displayH, [this] (juce::Graphics& g) { paintDisplayOverlay (g); });
-}
-
 const juce::Image& CeoArt::halo (int index)
 {
     index = juce::jlimit (0, 7, index);
@@ -158,100 +103,39 @@ const juce::Image& CeoArt::halo (int index)
     {
         img = juce::Image (juce::Image::ARGB, 64, 64, true);
         juce::Graphics g (img);
-        juce::ColourGradient grad;
-        if (index == 7)
-        {
-            grad = juce::ColourGradient (juce::Colour (0xFFFFE9A8).withAlpha (0.9f), 32.0f, 32.0f,
-                                         juce::Colour (0xFFE3BE6A).withAlpha (0.0f), 64.0f, 32.0f, true);
-        }
-        else
-        {
-            const auto c = index == 6 ? CeoStyle::cream() : CeoStyle::layerColour (index);
-            grad = juce::ColourGradient (c.withAlpha (0.95f), 32.0f, 32.0f, c.withAlpha (0.0f), 64.0f, 32.0f, true);
-            grad.addColour (0.35, c.withAlpha (0.35f));
-        }
+        const auto c = index == 7 ? CeoStyle::lamp() : index == 6 ? CeoStyle::text() : CeoStyle::layerColour (index);
+        juce::ColourGradient grad (c.withAlpha (0.95f), 32.0f, 32.0f, c.withAlpha (0.0f), 64.0f, 32.0f, true);
+        grad.addColour (0.35, c.withAlpha (0.35f));
         g.setGradientFill (grad);
         g.fillRect (0, 0, 64, 64);
     }
     return img;
 }
 
-const juce::Image& CeoArt::noiseTile()
-{
-    if (noise.isNull())
-    {
-        noise = juce::Image (juce::Image::ARGB, 256, 256, true);
-        juce::Image::BitmapData bd (noise, juce::Image::BitmapData::readWrite);
-        juce::Random rnd (9);
-        for (int y = 0; y < 256; ++y)
-        {
-            auto* line = (juce::PixelARGB*) bd.getLinePointer (y);
-            for (int x = 0; x < 256; ++x)
-            {
-                // Like the mockup's fractal noise: alpha = 0.9 * noise - 0.3, doubled so the grain can be seen at 10%.
-                const float n = (rnd.nextFloat() + rnd.nextFloat()) * 0.5f;
-                const float a = juce::jlimit (0.0f, 1.0f, (0.9f * n - 0.3f) * 2.0f);
-                juce::PixelARGB p ((juce::uint8) juce::roundToInt (a * 255.0f), 230, 179, 102);
-                p.premultiply();
-                line[x] = p;
-            }
-        }
-    }
-    return noise;
-}
-
 //==============================================================================
 void CeoArt::paintKnobBody (juce::Graphics& g)
 {
-    const float cx = CeoGeo::knobCentre, cy = CeoGeo::knobCentre;
+    using namespace CeoGeo;
+    const float cx = knobCentre, cy = knobCentre;
 
-    softShadow (g, cx + 2.0f, cy + 5.0f, 34.0f);
+    // The gold range arc (7:30 round to 4:30) with a dot at each end
+    juce::Path arc;
+    arc.addCentredArc (cx, cy, knobArc, knobArc, 0.0f, juce::degreesToRadians (-135.0f), juce::degreesToRadians (135.0f), true);
+    g.setColour (CeoStyle::gold());
+    g.strokePath (arc, juce::PathStrokeType (0.9f));
+    const float d = knobArc * 0.70710678f;
+    g.fillEllipse (cx - d - 1.8f, cy + d - 1.8f, 3.6f, 3.6f);
+    g.fillEllipse (cx + d - 1.8f, cy + d - 1.8f, 3.6f, 3.6f);
 
-    // Rogan style: matt black skirt with fine knurling, white cap
-    g.setColour (juce::Colour (0xFF121010));
-    g.fillEllipse (cx - 29.0f, cy - 29.0f, 58.0f, 58.0f);
-    g.setColour (blackA (0.7f));
-    g.drawEllipse (cx - 29.0f, cy - 29.0f, 58.0f, 58.0f, 1.0f);
-    knurl (g, cx, cy, 26.5f, 29.0f, 48, 1.1f);
-    g.setColour (whiteA (0.10f));
-    g.drawEllipse (cx - 27.5f, cy - 27.5f, 55.0f, 55.0f, 0.8f);
-
-    juce::ColourGradient cap (juce::Colour (0xFFF7F4EC), cx - 7.0f, cy - 9.0f, juce::Colour (0xFFD2CCBE), cx + 12.0f, cy + 16.0f, true);
-    g.setGradientFill (cap);
-    g.fillEllipse (cx - 22.0f, cy - 22.0f, 44.0f, 44.0f);
-    g.setColour (blackA (0.45f));
-    g.drawEllipse (cx - 22.0f, cy - 22.0f, 44.0f, 44.0f, 1.0f);
-}
-
-void CeoArt::paintKnobTicks (juce::Graphics& g, int lit)
-{
-    const float cx = CeoGeo::knobCentre, cy = CeoGeo::knobCentre;
-
-    // 11 ticks over the 270 degree sweep, every 5th one longer. The ones up to the value glow.
-    for (int t = 0; t < 11; ++t)
-    {
-        const float deg = 225.0f + (float) t * 27.0f;
-        const bool isLit = t < lit;
-        const bool major = (t % 5) == 0;
-        const auto a = polar (cx, cy, 34.0f, deg);
-        const auto b = polar (cx, cy, major ? 40.0f : 38.0f, deg);
-
-        if (isLit)
-        {
-            // glow: a few wide, faint strokes under the crisp one
-            for (const auto& s : { std::pair<float, float> { 8.0f, 0.10f }, { 6.0f, 0.16f }, { 4.0f, 0.26f } })
-            {
-                g.setColour (CeoStyle::glow().withAlpha (s.second));
-                g.drawLine (a.x, a.y, b.x, b.y, s.first);
-            }
-        }
-
-        g.setColour (isLit ? CeoStyle::litTick() : CeoStyle::dimTick());
-        juce::Path line;
-        line.startNewSubPath (a);
-        line.lineTo (b);
-        g.strokePath (line, juce::PathStrokeType (major ? 2.0f : 1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-    }
+    // Black skirt and cream cap
+    g.setColour (CeoStyle::skirt());
+    g.fillEllipse (cx - knobSkirt, cy - knobSkirt, knobSkirt * 2.0f, knobSkirt * 2.0f);
+    g.setColour (CeoStyle::skirtLine());
+    g.drawEllipse (cx - knobSkirt, cy - knobSkirt, knobSkirt * 2.0f, knobSkirt * 2.0f, 1.2f * knobU);
+    g.setColour (CeoStyle::cap());
+    g.fillEllipse (cx - knobCapR, cy - knobCapR, knobCapR * 2.0f, knobCapR * 2.0f);
+    g.setColour (CeoStyle::capLine());
+    g.drawEllipse (cx - knobCapR, cy - knobCapR, knobCapR * 2.0f, knobCapR * 2.0f, 0.8f);
 }
 
 void CeoArt::paintDialBody (juce::Graphics& g)
@@ -259,173 +143,93 @@ void CeoArt::paintDialBody (juce::Graphics& g)
     using namespace CeoGeo;
     const float cx = dialCx, cy = dialCy;
 
-    softShadow (g, cx + 2.0f, cy + 8.0f, 84.0f);
-
-    // Housing and the 96-tooth ring
-    g.setColour (juce::Colour (0xFF121010));
+    // Housing with a gold hairline, a fine inner ring, and the cream cap
+    g.setColour (CeoStyle::skirt());
     g.fillEllipse (cx - 66.0f, cy - 66.0f, 132.0f, 132.0f);
-    g.setColour (blackA (0.7f));
-    g.drawEllipse (cx - 66.0f, cy - 66.0f, 132.0f, 132.0f, 2.0f);
-    knurl (g, cx, cy, 59.0f, 64.0f, 96, 1.3f);
+    g.setColour (CeoStyle::gold());
+    g.drawEllipse (cx - 66.0f, cy - 66.0f, 132.0f, 132.0f, 0.9f);
+    g.setColour (CeoStyle::skirtLine());
+    g.drawEllipse (cx - 60.0f, cy - 60.0f, 120.0f, 120.0f, 1.2f);
+    g.setColour (CeoStyle::cap());
+    g.fillEllipse (cx - 48.0f, cy - 48.0f, 96.0f, 96.0f);
+    g.setColour (CeoStyle::capLine());
+    g.drawEllipse (cx - 48.0f, cy - 48.0f, 96.0f, 96.0f, 0.8f);
 
-    // White cap (Rogan style)
-    juce::ColourGradient cap (juce::Colour (0xFFF7F4EC), cx - 16.0f, cy - 22.0f, juce::Colour (0xFFD2CCBE), cx + 30.0f, cy + 40.0f, true);
-    g.setGradientFill (cap);
-    g.fillEllipse (cx - 52.0f, cy - 52.0f, 104.0f, 104.0f);
-    g.setColour (blackA (0.45f));
-    g.drawEllipse (cx - 52.0f, cy - 52.0f, 104.0f, 104.0f, 1.0f);
-
-    // Seven recessed sockets for the layer "jewels"
+    // Seven sockets for the layer jewels: black with a gold ring
     for (int i = 0; i < 7; ++i)
     {
         const auto p = polar (cx, cy, socketRadius, socketAngle[i]);
-        g.setColour (juce::Colour (0xFF120A05));
+        g.setColour (CeoStyle::skirt());
         g.fillEllipse (p.x - 12.0f, p.y - 12.0f, 24.0f, 24.0f);
-        const juce::Rectangle<float> box (p.x - 12.0f, p.y - 12.0f, 24.0f, 24.0f);
-        g.setGradientFill (brassLine (box));
-        g.drawEllipse (box, 2.0f);
+        g.setColour (CeoStyle::gold());
+        g.drawEllipse (p.x - 12.0f, p.y - 12.0f, 24.0f, 24.0f, 0.9f);
     }
-
-    g.setColour (CeoStyle::lettering());
-    g.setFont (jost (14.0f).withExtraKerningFactor (1.5f / 14.0f));
-    g.drawSingleLineText ("Layer", juce::roundToInt (cx), juce::roundToInt (cy + 148.0f), juce::Justification::horizontallyCentred);
 }
 
 void CeoArt::paintDisplayBack (juce::Graphics& g)
 {
     using namespace CeoGeo;
     const juce::Rectangle<float> all (0.0f, 0.0f, (float) displayW, (float) displayH);
-    const juce::Rectangle<float> glass ((float) displayMargin, (float) displayMargin, (float) glassW, (float) glassH);
+    const juce::Rectangle<float> glassRect ((float) displayMargin, (float) displayMargin, (float) glassW, (float) glassH);
 
-    // Thick black bezel with a brass keyline
-    g.setColour (juce::Colour (0xFF0A0503));
-    g.fillRoundedRectangle (all, 12.0f);
-    g.setColour (juce::Colours::black);
-    g.drawRoundedRectangle (all.reduced (0.5f), 12.0f, 1.0f);
-    g.setGradientFill (brassLine (all, 0.85f));
-    g.drawRoundedRectangle (all.reduced (1.2f), 11.5f, 1.6f);
-
-    // Near-black glass, a little lighter in the middle (an ellipse, like the mockup's radial gradient)
-    juce::ColourGradient crt (juce::Colour (0xFF0E0A07), 0.0f, 0.0f, juce::Colour (0xFF000000), 1.0f, 0.0f, true);
-    crt.addColour (0.75, juce::Colour (0xFF050302));
-    juce::FillType fill (crt);
-    fill.transform = juce::AffineTransform::scale (0.75f * (float) glassW, 0.75f * (float) glassH)
-                         .translated (glass.getCentreX(), glass.getCentreY());
-    g.setFillType (fill);
-    g.fillRoundedRectangle (glass, 9.0f);
+    // The section frame of the display: a gold hairline round near-black, then the glass with a fainter hairline
+    g.setColour (juce::Colour (0xFF050506));
+    g.fillRoundedRectangle (all.reduced (0.5f), 10.0f);
+    g.setColour (CeoStyle::gold());
+    g.drawRoundedRectangle (all.reduced (0.5f), 10.0f, 0.9f);
+    g.setColour (CeoStyle::glass());
+    g.fillRoundedRectangle (glassRect, 6.0f);
+    g.setColour (CeoStyle::gold().withAlpha (0.6f));
+    g.drawRoundedRectangle (glassRect.reduced (0.3f), 6.0f, 0.6f);
 }
 
-void CeoArt::paintDisplayOverlay (juce::Graphics& g)
+juce::Path CeoArt::titlePath()
 {
-    using namespace CeoGeo;
-    const juce::Rectangle<float> glass ((float) displayMargin, (float) displayMargin, (float) glassW, (float) glassH);
-    juce::Path glassPath;
-    glassPath.addRoundedRectangle (glass, 9.0f);
-
-    juce::Graphics::ScopedSaveState state (g);
-    g.reduceClipRegion (glassPath, juce::AffineTransform());
-
-    // Scan lines: 1 unit of black every 3 units
-    g.setColour (blackA (0.35f));
-    for (float y = glass.getY(); y < glass.getBottom(); y += 3.0f)
-        g.fillRect (glass.getX(), y, glass.getWidth(), 1.0f);
-
-    // Curved-glass sheen from the top left
-    juce::ColourGradient sheen (whiteA (0.12f), glass.getX(), glass.getY(), whiteA (0.0f), glass.getRight(), glass.getBottom(), false);
-    sheen.addColour (0.4, whiteA (0.0f));
-    g.setGradientFill (sheen);
-    g.fillRect (glass);
-
-    // Dark inner shadow all round the glass
-    g.setColour (blackA (0.8f));
-    g.drawRoundedRectangle (glass, 9.0f, 3.0f);
+    const auto f = CeoStyle::fontTitle();
+    const juce::String text ("LEXR");
+    juce::GlyphArrangement ga;
+    ga.addLineOfText (f, text, 0.0f, 0.0f);
+    const auto box = ga.getBoundingBox (0, -1, true);
+    juce::GlyphArrangement placed;
+    placed.addLineOfText (f, text, CeoLayout::titleCentre - box.getWidth() * 0.5f, CeoLayout::titleBaseline);
+    juce::Path p;
+    placed.createPath (p);
+    return p;
 }
 
-//==============================================================================
-void CeoArt::paintGround (juce::Graphics& g, float physicalScale)
+void CeoArt::paintGround (juce::Graphics& g)
 {
-    const juce::Rectangle<float> r (0.0f, 0.0f, 784.0f, 672.0f);
-    juce::Path panel;
-    panel.addRoundedRectangle (r, 14.0f);
+    using namespace CeoLayout;
 
-    g.setGradientFill (juce::ColourGradient (CeoStyle::panelTop(), 0.0f, 0.0f, CeoStyle::panelBottom(), 0.0f, 672.0f, false));
-    g.fillPath (panel);
+    g.setColour (CeoStyle::panel());
+    g.fillRoundedRectangle (0.0f, 0.0f, (float) panelW, (float) panelH, 14.0f);
 
-    // Leather-style grain, one tile pixel per screen pixel, at 10%
-    {
-        juce::Graphics::ScopedSaveState state (g);
-        g.reduceClipRegion (panel, juce::AffineTransform());
-        g.setFillType (juce::FillType (noiseTile(), juce::AffineTransform::scale (1.0f / physicalScale)));
-        g.setOpacity (0.10f);
-        g.fillRect (r);
-    }
-
-    // Edge, top highlight, bottom shadow, inner bevel
-    g.setColour (CeoStyle::border());
-    g.drawRoundedRectangle (1.0f, 1.0f, 782.0f, 670.0f, 13.0f, 2.0f);
-    g.setColour (juce::Colour (0xFFD9B36B).withAlpha (0.55f));
-    g.drawLine (14.0f, 2.0f, 770.0f, 2.0f, 1.0f);
-    g.setColour (blackA (0.6f));
-    g.drawLine (14.0f, 670.0f, 770.0f, 670.0f, 1.0f);
-    g.setColour (blackA (0.55f));
-    g.drawRoundedRectangle (12.5f, 12.5f, 759.0f, 647.0f, 8.0f, 1.0f);
-    g.setColour (juce::Colour (0xFFC9A24B).withAlpha (0.25f));
-    g.drawRoundedRectangle (13.5f, 13.5f, 759.0f, 647.0f, 8.0f, 1.0f);
-
-    // Four slotted brass screws
-    struct Screw { float x, y, rot; };
-    for (const auto& s : { Screw { 26.0f, 26.0f, 30.0f }, Screw { 758.0f, 26.0f, 100.0f }, Screw { 26.0f, 646.0f, 70.0f }, Screw { 758.0f, 646.0f, 150.0f } })
-    {
-        g.setGradientFill (brassCap (s.x, s.y, 7.0f));
-        g.fillEllipse (s.x - 7.0f, s.y - 7.0f, 14.0f, 14.0f);
-        g.setColour (blackA (0.6f));
-        g.drawEllipse (s.x - 7.0f, s.y - 7.0f, 14.0f, 14.0f, 1.0f);
-        const float c = std::cos (juce::degreesToRadians (s.rot)), sn = std::sin (juce::degreesToRadians (s.rot));
-        g.setColour (juce::Colour (0xFF1A0E06));
-        g.drawLine (s.x - 5.0f * c, s.y - 5.0f * sn, s.x + 5.0f * c, s.y + 5.0f * sn, 2.0f);
-    }
-
-    // The title: flat gold lettering with a small shadow
-    {
-        const auto f = title (36.0f).withExtraKerningFactor (5.0f / 36.0f);
-        const auto text = juce::String::fromUTF8 ("Ce\xc3\xb2");
-        const float w = juce::GlyphArrangement::getStringWidth (f, text);
-        juce::GlyphArrangement ga;
-        ga.addLineOfText (f, text, 392.0f - w * 0.5f, 46.0f);
-        juce::Path p;
-        ga.createPath (p);
-        g.setColour (blackA (0.45f));                                  // soft shadow under the gold lettering
-        g.fillPath (p, juce::AffineTransform::translation (0.0f, 1.5f));
-        g.setColour (CeoStyle::buttonText());                          // one flat gold, like the printed original
-        g.fillPath (p);
-    }
+    // Title between two gold ornament lines, each ending in a dot
+    g.setColour (CeoStyle::goldText());
+    g.fillPath (titlePath());
+    g.setColour (CeoStyle::gold());
+    g.fillRect (ornamentLeftStart, 24.6f, ornamentLeftEnd - ornamentLeftStart, 0.8f);
+    g.fillRect (ornamentRightStart, 24.6f, ornamentRightEnd - ornamentRightStart, 0.8f);
+    g.fillEllipse (ornamentLeftStart - 1.8f, 23.2f, 3.6f, 3.6f);
+    g.fillEllipse (ornamentRightEnd - 1.8f, 23.2f, 3.6f, 3.6f);
 }
 
 //==============================================================================
 namespace CeoStyle
 {
-    juce::Font font (float size)
+    juce::Font font (float size, bool medium, float spacing)
     {
-        if (auto* art = CeoArt::current()) return art->jost (size);
-        return juce::Font (juce::FontOptions (size));
+        juce::Font f = CeoArt::current() != nullptr ? CeoArt::current()->body (size, medium) : juce::Font (juce::FontOptions (size));
+        if (spacing > 0.0f)
+            f = f.withExtraKerningFactor (spacing / f.getHeight());
+        return f;
     }
 
-    juce::Font fontMedium (float size)
+    juce::Font fontTitle()
     {
-        if (auto* art = CeoArt::current()) return art->jostMedium (size);
-        return juce::Font (juce::FontOptions (size));
-    }
-
-    juce::Font fontItalic (float size)
-    {
-        if (auto* art = CeoArt::current()) return art->jostItalic (size);
-        return juce::Font (juce::FontOptions (size).withStyle ("Italic"));
-    }
-
-    juce::Font fontTitle (float size)
-    {
-        if (auto* art = CeoArt::current()) return art->title (size);
-        return juce::Font (juce::FontOptions (size).withStyle ("Bold"));
+        const float size = 24.0f;
+        juce::Font f = CeoArt::current() != nullptr ? CeoArt::current()->title (size) : juce::Font (juce::FontOptions (size));
+        return f.withExtraKerningFactor (8.0f / f.getHeight());
     }
 
     juce::Font fontGreek (float size)

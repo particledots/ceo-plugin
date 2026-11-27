@@ -245,69 +245,25 @@ void StreamDisplay::renderRibbon (float scale)
         return juce::FillType (gradient);
     };
 
-    // 1. Soft glow: the ribbon drawn small, blurred, and stretched back up (much cheaper than blurring it full size).
-    const int sw = juce::jmax (1, pw / 4), sh = juce::jmax (1, ph / 4);
-    juce::Image small (juce::Image::ARGB, sw, sh, true, juce::SoftwareImageType());
-    {
-        juce::Graphics sg (small);
-        sg.addTransform (juce::AffineTransform::scale ((float) sw / W, (float) sh / H));
-        sg.setFillType (fillFor (1.0f));
-        sg.fillPath (body);
-    }
-    const float sigma = juce::jmax (0.8f, 6.0f * scale / 4.0f);
-    const int kernelSize = 2 * (int) std::ceil (sigma * 2.0f) + 1;
-    juce::ImageConvolutionKernel blur (kernelSize);
-    blur.createGaussianBlur (sigma);
-    juce::Image blurred = small.createCopy();
-    blur.applyToImage (blurred, small, blurred.getBounds());
-
-    // 2. Glow at 50% and the ribbon body at 80%, then fade both towards the bottom of the glass (bright top edge).
-    juce::Image layerImage (juce::Image::ARGB, pw, ph, true, juce::SoftwareImageType());
-    {
-        juce::Graphics lg (layerImage);
-        lg.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
-        lg.setOpacity (0.5f);
-        lg.drawImage (blurred, juce::Rectangle<float> (0.0f, 0.0f, (float) pw, (float) ph));
-        lg.addTransform (toPhysical);
-        lg.setFillType (fillFor (0.8f));
-        lg.fillPath (body);
-    }
-    {
-        juce::Image::BitmapData bd (layerImage, juce::Image::BitmapData::readWrite);
-        const float top0 = geo.glass.getY(), height = geo.glass.getHeight();
-        for (int y = 0; y < ph; ++y)
-        {
-            const float t = juce::jlimit (0.0f, 1.0f, ((float) y / scale - top0) / height);
-            const float factor = 1.0f - 0.835f * t;                      // white at the top to #2a2a2a at the bottom
-            auto* line = (juce::PixelARGB*) bd.getLinePointer (y);
-            for (int x = 0; x < pw; ++x)
-                line[x].multiplyAlpha (factor);
-        }
-    }
-
-    // 3. The finished picture: layer + edge glow, bright top edge, cream lower edge, dashed play line.
+    // The finished picture: the ribbon body at 30%, a bright top edge, a thin lower edge and the dashed play line.
     juce::Image out (juce::Image::ARGB, pw, ph, true);
     {
         juce::Graphics og (out);
-        og.drawImageAt (layerImage, 0, 0);
         og.addTransform (toPhysical);
 
-        for (const auto& s : { std::pair<float, float> { 7.0f, 0.16f }, { 5.0f, 0.28f }, { 3.2f, 0.42f } })
-        {
-            og.setFillType (fillFor (s.second));
-            og.strokePath (top, juce::PathStrokeType (s.first, juce::PathStrokeType::curved));
-        }
+        og.setFillType (fillFor (0.30f));
+        og.fillPath (body);
 
-        og.setColour (juce::Colour (0xFFF4FFF8).withAlpha (0.95f));
-        og.strokePath (top, juce::PathStrokeType (1.3f, juce::PathStrokeType::curved));
+        og.setFillType (fillFor (1.0f));
+        og.strokePath (top, juce::PathStrokeType (1.2f, juce::PathStrokeType::curved));
 
-        og.setColour (cream().withAlpha (0.7f));
-        og.strokePath (lower, juce::PathStrokeType (1.0f, juce::PathStrokeType::curved));
+        og.setFillType (fillFor (0.7f));
+        og.strokePath (lower, juce::PathStrokeType (0.6f, juce::PathStrokeType::curved));
 
         juce::Path dashed;
-        const float dashes[] = { 5.0f, 4.0f };
-        juce::PathStrokeType (1.2f).createDashedStroke (dashed, head, dashes, 2);
-        og.setColour (cream().withAlpha (0.8f));
+        const float dashes[] = { 4.0f, 3.0f };
+        juce::PathStrokeType (1.0f).createDashedStroke (dashed, head, dashes, 2);
+        og.setColour (text().withAlpha (0.6f));
         og.fillPath (dashed);
     }
 
@@ -340,7 +296,7 @@ void StreamDisplay::drawSparks (juce::Graphics& g, double now)
         const float px = s.x + s.dx * ease;
         const float py = juce::jlimit (minY, maxY, s.y + s.dy * ease);
         const float flash = reducedMotion ? 0.0f : std::exp (-age / 0.10f);   // the white-hot pop at the start
-        const auto colour = s.strike ? cream() : layerColour (s.colour);
+        const auto colour = s.strike ? text() : layerColour (s.colour);
 
         // Afterglow: a faint dot stays where the grain started, and fades with the flash.
         const float ghost = juce::jmax (0.0f, 1.0f - age / juce::jmin (s.life, 0.9f));
@@ -389,34 +345,29 @@ void StreamDisplay::paint (juce::Graphics& g)
     const int layer = juce::jlimit (0, 6, juce::roundToInt (layerValue->load()));
     const double now = juce::Time::getMillisecondCounterHiRes() * 0.001;
 
-    g.drawImage (art->displayBack (physical), all);                  // bezel and glass
+    g.drawImage (art->displayBack (physical), all);                  // gold frame and glass
 
     if (ribbonDirty || ribbonImage.isNull() || ribbonScale != quantised)
         renderRibbon (quantised);
-    g.drawImage (ribbonImage, all);                                  // ribbon with its glow, edges and dashed play line
+    g.drawImage (ribbonImage, all);                                  // ribbon with its edges and dashed play line
 
     drawSparks (g, now);
 
-    // The Scan marker: an amber needle with a soft glow (or, in Follow mode, the playhead).
+    // The Scan marker: a blue needle with a lit lamp at its top (or, in Follow mode, the playhead).
     {
         const float mx = geo.x0 + geo.width * markerPosition (layer);
-        const float y0 = geo.glass.getY() + 4.0f, y1 = geo.glass.getBottom() - 4.0f;
-        for (const auto& s : { std::pair<float, float> { 9.0f, 0.10f }, { 6.0f, 0.18f }, { 3.6f, 0.30f } })
-        {
-            g.setColour (juce::Colour (0xFFFFB84D).withAlpha (s.second));
-            g.drawLine (mx, y0, mx, y1, s.first);
-        }
-        g.setColour (amberNeedle());
-        g.drawLine (mx, y0, mx, y1, 1.6f);
+        const float top = geo.glass.getY() + 8.0f, y1 = geo.glass.getBottom() - 4.0f;
+        g.setColour (lamp());
+        g.fillRect (mx - 0.75f, top + 3.0f, 1.5f, y1 - top - 3.0f);
+        drawLamp (g, mx, top, true, 3.2f);
     }
 
     // A small cream dot while recording.
     if (recording)
     {
         const float pulse = reducedMotion ? 0.8f : 0.55f + 0.45f * (float) std::sin (now * 6.0);
-        g.setColour (cream().withAlpha (pulse));
+        g.setColour (text().withAlpha (pulse));
         g.fillEllipse (geo.x0 - 2.0f, geo.glass.getY() + 6.0f, 7.0f, 7.0f);
     }
 
-    g.drawImage (art->displayOverlay (physical), all);               // scan lines, glass sheen, inner shadow
 }

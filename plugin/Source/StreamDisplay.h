@@ -1,6 +1,5 @@
-// The stream display, option C "Sparks" (milestone 13; the older looks are in the mockups):
-// a phosphor-style ribbon on near-black glass whose thickness follows the loudness of the selected layer,
-// with scan lines and curved-glass sheen on top, a dashed play line above the ribbon and an amber Scan needle.
+// The stream display (gold sections look): a ribbon on near-black glass inside a gold hairline frame, whose thickness
+// follows the loudness of the selected layer, with a dashed play line above the ribbon and a blue Scan needle.
 // For Omega the ribbon shades through all six layer colours, left to right.
 //
 // The sparks are real: every grain the engine starts (Engine::takeGrainStarts) is thrown off the ribbon at the
@@ -9,9 +8,9 @@
 // Strike grains are bigger and cream.
 //
 // Cost control: the panel's timer calls tick() 30 times a second; at most kMaxSparks sparks are alive at once
-// (fixed array, nothing allocated while playing); the bezel, glass, scan lines and the whole ribbon (with its
-// glow) are cached images, the ribbon only redrawn when the envelope or the layer changes; the glows of the
-// sparks are small pre-drawn sprites. When nothing moves, nothing is repainted.
+// (fixed array, nothing allocated while playing); the frame, glass and the whole ribbon are cached images, the
+// ribbon only redrawn when the envelope or the layer changes; the glows of the sparks are small pre-drawn
+// sprites. When nothing moves, nothing is repainted.
 
 #pragma once
 

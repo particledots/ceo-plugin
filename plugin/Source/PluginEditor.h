@@ -1,5 +1,5 @@
-// The styled panel (milestone 6). It replaces the generic sliders. Every control is attached to the
-// same parameter id as before, so saved projects and automation keep working.
+// The styled panel (gold sections look). Every control is attached to the same parameter id as before,
+// so saved projects and automation keep working. Where things are: CeoLayout.h.
 
 #pragma once
 
@@ -8,6 +8,7 @@
 #include "CeoLookAndFeel.h"
 #include "CeoControls.h"
 #include "CeoArt.h"
+#include "CeoLayout.h"
 #include "StreamDisplay.h"
 
 #include <memory>
@@ -42,7 +43,7 @@ public:
     }
 };
 
-// Everything on the panel, laid out in a fixed 784 x 672 space (milestone 7: squarer layout). The editor scales it to the window size.
+// Everything on the panel, laid out in a fixed 784 x 672 space. The editor scales it to the window size.
 class CeoPanel : public juce::Component, private juce::Timer
 {
 public:
@@ -57,6 +58,10 @@ public:
 
     // The ids of all parameters that have a control on the panel (used by the local check).
     const std::vector<juce::String>& controlledParameterIds() const { return controlIds; }
+
+    // For CeoCheck: the stream display, and a way to make the panel draw its fixed picture again (to time it).
+    StreamDisplay& getDisplay() { return display; }
+    void forgetGround() { ground = juce::Image(); groundScale = 0.0f; }
 
 private:
     using SliderAttachment   = juce::AudioProcessorValueTreeState::SliderAttachment;
@@ -100,21 +105,11 @@ private:
     void showSceneReport();
     void updateSceneBoxes();
 
-    // The two knob blocks (left: record and output, right: the grains), two columns each.
-    static constexpr int kLeftColumn0  = 70,  kLeftColumn1  = 170;
-    static constexpr int kRightColumn0 = kWidth - 170, kRightColumn1 = kWidth - 70;
-    static constexpr int kLeftBlockMiddle = 120;           // Output level sits alone, in the middle of the left block
-
-    static int rowTop (int row);
+    static int rowTop (int row) { return CeoLayout::rowTop (row); }
     juce::Rectangle<int> knobBounds (const KnobCell&) const;
     juce::Rectangle<int> ledArea() const;
 
-    // The two menus of milestone 8, in the places kept free for them: Pitch Snap under Pitch, Pitch Scale under
-    // Pitch deviation.
-    static juce::Rectangle<int> pitchSnapSlot()  { return juce::Rectangle<int> (84, 24).withCentre  ({ kRightColumn0, rowTop (3) + 82 + 12 }); }
-    static juce::Rectangle<int> pitchScaleSlot() { return juce::Rectangle<int> (108, 24).withCentre ({ kRightColumn1, rowTop (3) + 82 + 12 }); }
-
-    juce::SharedResourcePointer<CeoArt> art;      // fonts and cached pictures (milestone 13: option C look)
+    juce::SharedResourcePointer<CeoArt> art;      // fonts and cached pictures
     juce::Image ground;                           // the static panel picture, redrawn only when the pixel scale changes
     float groundScale = 0.0f;
     bool reducedMotion = false;
@@ -155,6 +150,7 @@ public:
     void resized() override;
 
     const std::vector<juce::String>& controlledParameterIds() const { return panel.controlledParameterIds(); }
+    CeoPanel& getPanel() { return panel; }
 
 private:
     CeoLookAndFeel lookAndFeel;      // declared before the panel, so it outlives it

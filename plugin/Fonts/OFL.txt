@@ -1,7 +1,8 @@
-The Ceo panel embeds two font families (see plugin/Fonts). Both are free software
+The Lexr panel embeds three font families (see plugin/Fonts). All are free software
 under the SIL Open Font License, Version 1.1 (text below). They are used unmodified.
 
-  Jost (Regular, Medium, Italic)   Copyright 2020 The Jost Project Authors (https://github.com/indestructible-type)
+  Space Grotesk (Regular, Medium)  see OFL-SpaceGrotesk.txt
+  Marcellus (Regular)              see OFL-Marcellus.txt
   Didact Gothic (Regular)          Copyright 2012 The Didact Gothic Project Authors (https://github.com/googlefonts/didact-gothic)
 
 To use other fonts, replace the files in plugin/Fonts (same file names) or change the names in

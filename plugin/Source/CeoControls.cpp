@@ -70,18 +70,18 @@ void LayerDial::paint (juce::Graphics& g)
     const auto c = dialCentre();
     const float scale = g.getInternalContext().getPhysicalPixelScaleFactor();
 
-    // Cached: shadow, knurled ring, brass cap, the seven recessed sockets and the word "Layer".
+    // Cached: housing, cream cap and the seven sockets.
     g.drawImage (art->dialBody (scale), juce::Rectangle<float> (0.0f, 0.0f, (float) CeoGeo::dialW, (float) CeoGeo::dialH));
 
-    // Pointer towards the selected layer (dark groove with a bright line in it)
+    // Pointer towards the selected layer
     {
         const float a = juce::degreesToRadians (CeoGeo::socketAngle[current]);
         const float s = std::sin (a), co = -std::cos (a);
-        juce::Path pointer;
-        pointer.startNewSubPath (c.x + 10.0f * s, c.y + 10.0f * co);
-        pointer.lineTo          (c.x + 48.0f * s, c.y + 48.0f * co);
-        g.setColour (juce::Colour (0xFF15100C));
-        g.strokePath (pointer, juce::PathStrokeType (5.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        juce::Path p;
+        p.startNewSubPath (c.x + 12.0f * s, c.y + 12.0f * co);
+        p.lineTo          (c.x + 40.0f * s, c.y + 40.0f * co);
+        g.setColour (pointer());
+        g.strokePath (p, juce::PathStrokeType (3.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
     }
 
     // Breathing phase of the selected halo, 0..1 over 1.8 s
@@ -92,7 +92,7 @@ void LayerDial::paint (juce::Graphics& g)
         breath = (float) (0.5 - 0.5 * std::cos (t * juce::MathConstants<double>::twoPi));
     }
 
-    // The seven jewels and their letters. Not selected: dim glass. Selected: full colour, white highlight, breathing halo.
+    // The seven jewels and their letters. Not selected: dim glass. Selected: full colour, highlight, breathing halo.
     for (int i = 0; i < 7; ++i)
     {
         const bool selected = i == current;
@@ -104,24 +104,24 @@ void LayerDial::paint (juce::Graphics& g)
 
         if (selected)
         {
-            const float size = 36.0f * (0.85f + 0.40f * breath);
-            g.setOpacity (0.55f + 0.45f * breath);
+            const float size = 30.0f * (0.85f + 0.40f * breath);
+            g.setOpacity (0.45f + 0.35f * breath);
             g.drawImage (art->halo (i), juce::Rectangle<float> (p.x - size, p.y - size, size * 2.0f, size * 2.0f));
             g.setColour (colour);
-            g.fillEllipse (p.x - 8.5f, p.y - 8.5f, 17.0f, 17.0f);
-            g.setColour (juce::Colours::white);
-            g.fillEllipse (p.x - 2.0f - 3.0f, p.y - 2.5f - 3.0f, 6.0f, 6.0f);
+            g.fillEllipse (p.x - 11.0f, p.y - 11.0f, 22.0f, 22.0f);
+            g.setColour (text());
+            g.drawEllipse (p.x - 11.0f, p.y - 11.0f, 22.0f, 22.0f, 1.2f);
+            g.setColour (juce::Colours::white.withAlpha (0.7f));
+            g.fillEllipse (p.x - 6.0f, p.y - 6.5f, 6.0f, 6.0f);
         }
         else
         {
-            g.setColour (colour.withAlpha (0.28f));
-            g.fillEllipse (p.x - 8.5f, p.y - 8.5f, 17.0f, 17.0f);
-            g.setColour (juce::Colours::white.withAlpha (0.22f));
-            g.fillEllipse (p.x - 2.0f - 3.5f, p.y - 3.0f - 2.0f, 7.0f, 4.0f);
+            g.setColour (colour.withAlpha (0.35f));
+            g.fillEllipse (p.x - 7.0f, p.y - 7.0f, 14.0f, 14.0f);
         }
 
-        g.setColour (selected ? greekSelected() : greekDim());
-        g.setFont (fontGreek (selected ? 23.0f : 17.0f));
+        g.setColour (selected ? text() : goldText());
+        g.setFont (fontGreek (selected ? 23.0f : 19.0f));
         g.drawText (layerName (i), juce::Rectangle<float> (34.0f, 30.0f).withCentre (tp), juce::Justification::centred, false);
     }
 }

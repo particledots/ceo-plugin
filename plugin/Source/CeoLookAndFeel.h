@@ -1,5 +1,5 @@
-// The look of the Ceo panel: knobs, buttons and drop-downs, option C "Sparks" (milestone 13).
-// Colours and fonts are in CeoStyle.h; the cached pictures (knob body, scale ticks, ...) are in CeoArt.
+// The look of the Lexr panel: knobs, buttons and drop-downs in the gold sections look.
+// Colours and fonts are in CeoStyle.h; the cached pictures (knob body, dial, display) are in CeoArt.
 
 #pragma once
 
@@ -29,6 +29,9 @@ public:
     void drawPopupMenuBackgroundWithOptions (juce::Graphics&, int width, int height, const juce::PopupMenu::Options&) override;
 
     void drawCornerResizer (juce::Graphics&, int w, int h, bool isMouseOver, bool isMouseDragging) override;
+
+    // The room a closed drop-down leaves for its text: this far in from the left, and for the chevron at the right.
+    static constexpr int comboTextLeft = 10, comboTextRight = 16;
 
 private:
     juce::SharedResourcePointer<CeoArt> art;      // the fonts and cached pictures; lives as long as an editor does
