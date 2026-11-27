@@ -32,6 +32,44 @@ jobs:
           fi
           echo "::notice::ENGINE-TEST: $(grep -h 'engine tests:' engine-test.log | head -n 1)"
 
+  plugin-check:
+    name: Plugin-layer check and panel pictures (no host)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and run CeoCheck
+        run: |
+          set +e
+          ( sudo apt-get update \
+            && sudo apt-get install -y libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxext-dev \
+                 libfreetype-dev libfontconfig1-dev libgl1-mesa-dev \
+            && cmake -S . -B build-check -DCEO_BUILD_PLUGIN=OFF -DCEO_BUILD_TESTS=OFF -DCEO_BUILD_CHECK=ON -DCMAKE_BUILD_TYPE=Release \
+            && cmake --build build-check --target CeoCheck -j 4 \
+            && BIN=$(find build-check -type f -name CeoCheck -perm -u+x | head -n 1) \
+            && echo "running $BIN" && "$BIN" ) > plugin-check.log 2>&1
+          code=$?
+          tail -n 30 plugin-check.log
+          if [ $code -ne 0 ]; then
+            echo "::error::PLUGIN-CHECK: failed (exit code $code)"
+            grep -E "error|FAIL|plugin checks:" plugin-check.log | head -15 | while IFS= read -r line; do echo "::error::PLUGIN-CHECK: $line"; done
+            exit 1
+          fi
+          echo "::notice::PLUGIN-CHECK: $(grep -h 'plugin checks:' plugin-check.log | head -n 1)"
+          grep -hE "^(control list|saved projects|hosting|panel)" plugin-check.log | while IFS= read -r line; do echo "::notice::PLUGIN-CHECK: $line"; done
+
+      - name: Pictures of the panel
+        run: |
+          BIN=$(find build-check -type f -name CeoCheck -perm -u+x | head -n 1)
+          "$BIN" --snapshot panel-pictures
+          ls -l panel-pictures
+
+      - name: Upload the panel pictures
+        uses: actions/upload-artifact@v4
+        with:
+          name: panel-pictures
+          path: panel-pictures
+          if-no-files-found: error
+
   build-macos:
     name: Build AU + VST3 (macOS)
     runs-on: macos-26     # Apple silicon runner; macos-14 is retired by GitHub on 2 Nov 2026

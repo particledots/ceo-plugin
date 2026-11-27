@@ -16,6 +16,7 @@ set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
 option(CEO_BUILD_PLUGIN "Build the AU/VST3 plugin (needs JUCE)" ON)
 option(CEO_BUILD_TESTS  "Build the engine self-tests" ON)
+option(CEO_BUILD_CHECK  "Build CeoCheck, the host-less test of the plugin layer and the panel pictures (needs JUCE)" OFF)
 
 if(CEO_BUILD_TESTS)
     enable_testing()
@@ -25,7 +26,7 @@ endif()
 add_subdirectory(engine)
 
 # 2) The plugin wrapper and controls (JUCE).
-if(CEO_BUILD_PLUGIN)
+if(CEO_BUILD_PLUGIN OR CEO_BUILD_CHECK)
     include(FetchContent)
     FetchContent_Declare(
         JUCE
@@ -34,5 +35,10 @@ if(CEO_BUILD_PLUGIN)
         GIT_SHALLOW    TRUE
     )
     FetchContent_MakeAvailable(JUCE)
-    add_subdirectory(plugin)
+    if(CEO_BUILD_PLUGIN)
+        add_subdirectory(plugin)
+    endif()
+    if(CEO_BUILD_CHECK)
+        add_subdirectory(check)
+    endif()
 endif()

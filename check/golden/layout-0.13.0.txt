@@ -1,0 +1,26 @@
+0 | inputLevel | v1 | Input level | 0.0000..1.0000 | default 0.5000
+1 | dryWet | v1 | Dry/wet | 0.0000..1.0000 | default 0.5000
+2 | outputLevel | v1 | Output level | 0.0000..1.0000 | default 0.5000
+3 | capture | v1 | Capture | 0.0000..1.0000 | default 0.0000 | switch
+4 | layer | v1 | Layer | 0.0000..6.0000 | default 0.0000 | α,β,γ,δ,ε,ζ,Ω
+5 | strike | v1 | Strike | 0.0000..1.0000 | default 0.0000 | switch
+6 | erase | v1 | Erase | 0.0000..1.0000 | default 0.0000 | switch
+7 | undo | v1 | Undo | 0.0000..1.0000 | default 0.0000 | switch
+8 | follow | v1 | Follow mode | 0.0000..1.0000 | default 0.0000 | switch
+9 | inputMode | v1 | Input mode | 0.0000..1.0000 | default 1.0000 | Mono,Stereo
+10 | onsetCapture | v1 | Onset capture | 0.0000..1.0000 | default 0.0000 | switch
+11 | modTarget | v1 | Mod target | 0.0000..3.0000 | default 0.0000 | Pan,Hold,Reverb,Delay
+12 | intensity | v1 | Intensity | 0.0000..1.0000 | default 0.5000
+13 | grainWindow | v1 | Grain window | 0.0000..1.0000 | default 0.5000
+14 | grainDirection | v1 | Grain direction | 0.0000..1.0000 | default 0.5000
+15 | length | v1 | Length | 0.0000..1.0000 | default 0.5000
+16 | scan | v1 | Scan | 0.0000..1.0000 | default 0.0000
+17 | spray | v1 | Spray | 0.0000..1.0000 | default 0.0000
+18 | pitch | v1 | Pitch | 0.0000..1.0000 | default 0.5000
+19 | pitchDeviation | v1 | Pitch deviation | 0.0000..1.0000 | default 0.5000
+20 | modAmount | v1 | Mod amount | 0.0000..1.0000 | default 0.5000
+21 | hold | v1 | Hold | 0.0000..1.0000 | default 0.5000
+22 | sense | v1 | Sense | 0.0000..1.0000 | default 0.5000
+23 | dub | v1 | Dub | 0.0000..1.0000 | default 0.5000
+24 | pitchSnap | v2 | Pitch Snap | 0.0000..2.0000 | default 0.0000 | Off,Steps,Semitones
+25 | pitchScale | v2 | Pitch Scale | 0.0000..28.0000 | default 0.0000 | Off,Major (Ionian),Dorian,Phrygian,Lydian,Mixolydian,Aeolian (Natural Minor),Locrian,Harmonic Minor,Melodic Minor,Harmonic Major,Hungarian Minor,Phrygian Dominant,Double Harmonic (Byzantine),Neapolitan Minor,Neapolitan Major,Enigmatic,Major Pentatonic,Minor Pentatonic,Blues,Hirajoshi,In Sen,Kumoi,Iwato,Whole Tone,Octatonic (Whole-Half),Octatonic (Half-Whole),Prometheus,Chromatic
