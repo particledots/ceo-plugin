@@ -1,14 +1,16 @@
-# Ceo
+# Lexr (formerly Ceo)
 
 An original AU / VST3 granular effect for Logic Pro, inspired by the feel of a granular
 Eurorack module. All DSP is our own code; it is not a port or copy of anything.
 
-Status: **milestone 9 (polish, awaiting testing in Logic).** The panel title now reads "Ceo" (the plugin's name in Logic was
-already "Ceo"; its internal name, codes and bundle id are unchanged, so saved projects still find it). The CPU use of the
-engine was measured in worst cases (all six layers, longest grains, spray, maximum reverb, Strike spam, 88 grains):
-about 12% of one core on average and at most about a third of a block's time for the worst single block, so the engine
-was left exactly as it was. The build now also runs pluginval on the AU and the VST3 (results are in the package as
-`pluginval-AU.log` and `pluginval-VST3.log`).
+Status: **0.14.0: restyled and renamed Lexr (tested on an Intel Mac with Logic).** The panel now has the gold "sections"
+look: three gold frames (RECORD & OUTPUT, LAYER, GRAINS), the LEXR title between two ornament lines, cream-capped knobs with
+a gold range arc, blue lit buttons and a blue scan needle. The layer colours stay as the functional colour. Fonts: Space
+Grotesk, Marcellus and Didact Gothic (for the Greek letters), all under the SIL Open Font License. Only the plugin name and
+panel title changed to Lexr: the plugin and manufacturer codes (`Ceo1` / `Pdot`), the 26 controls and the
+`~/Music/Unofficial Ceo` folder are exactly as before, so old Logic projects load Lexr in place of Ceo.
+`CeoCheck` (a host-less check run by the build) now also checks that the title fits, that every text fits its box, and
+that drawing stays cheap. See `CHANGELOG.md` for the history.
 
 Version 0.12.0 (milestone 12, waiting for a test in Logic): **joining short files**, **Onset capture from presets**.
 
@@ -109,18 +111,19 @@ Nothing in `engine/` knows about sliders or Logic.
 
 ## Getting the plugin
 
-1. Open the **Actions** tab of this repo and click the latest **Build Ceo** run.
-2. At the bottom, under **Artifacts**, download **Ceo-macOS** and unzip it (twice: the download is a zip containing `Ceo-macOS.zip`).
-3. Inside the `Ceo-macOS` folder are `Ceo.component`, `Ceo.vst3`, `INSTALL.txt`, `auval.log` and
+1. Open the **Actions** tab of this repo and click the latest **Build Lexr** run.
+2. At the bottom, under **Artifacts**, download **Lexr-macOS** and unzip it (twice: the download is a zip containing `Lexr-macOS.zip`). The same zip is also attached to a private draft release of the repo.
+3. **If you have the old Ceo installed, delete `Ceo.component` (and `Ceo.vst3`) first** from the Components / VST3 folders in `/Library/Audio/Plug-Ins` and `~/Library/Audio/Plug-Ins` (the installer only replaces a copy with the same file name, and Lexr uses the same codes as Ceo).
+4. Inside the `Lexr-macOS` folder are `Lexr.component`, `Lexr.vst3`, `INSTALL.txt`, `auval.log` and
    `Install-Unofficial-Plugin.command`.
-4. In Terminal, once, clear the download block: `xattr -dr com.apple.quarantine ~/Downloads/Ceo-macOS/*`
+5. In Terminal, once, clear the download block: `xattr -dr com.apple.quarantine ~/Downloads/Lexr-macOS/*`
    (adjust the path if you unzipped elsewhere).
-5. **Easy install (Logic, Audio Unit):** double-click `Install-Unofficial-Plugin.command`. It asks for your Mac
+6. **Easy install (Logic, Audio Unit):** double-click `Install-Unofficial-Plugin.command`. It asks for your Mac
    password once, installs the AU for all users and restarts the AU registrar.
-   Or by hand: copy `Ceo.component` to `~/Library/Audio/Plug-Ins/Components/` and `Ceo.vst3` to `~/Library/Audio/Plug-Ins/VST3/`.
-6. Restart Logic. If it was already scanned, Logic Pro > Settings > Plug-In Manager > Reset & Rescan Selection.
+   Or by hand: copy `Lexr.component` to `~/Library/Audio/Plug-Ins/Components/` and `Lexr.vst3` to `~/Library/Audio/Plug-Ins/VST3/`.
+7. Restart Logic. If it was already scanned, Logic Pro > Settings > Plug-In Manager > Reset & Rescan Selection.
 
-The plugin appears under **Audio Units > particledots > Ceo**.
+The plugin appears under **Audio Units > particledots > Lexr**.
 
 `tools/install/Install-Unofficial-Plugin.command` is the same generic installer used in the other plugins.
 Do not edit it here; it finds any `.component` next to it, so it needs no changes.
@@ -129,5 +132,5 @@ Do not edit it here; it finds any `.component` next to it, so it needs no change
 
 - Built as a universal binary (Apple Silicon and Intel), macOS 11 or newer.
 - Signed ad-hoc only (no Apple Developer account), hence the quarantine step above.
-- The plugin is named "Ceo" without the accent for now, to keep the first build as safe as
-  possible. The accented name can be tried once the skeleton is proven.
+- The folder, class and code names inside the project still say "Ceo" (the project's working name); only what you see in
+  Logic and on the panel says Lexr.
