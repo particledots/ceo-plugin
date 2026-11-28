@@ -126,7 +126,6 @@ jobs:
           codesign --verify --deep --strict --verbose=2 "${{ steps.find.outputs.vst3 }}"
 
       - name: Apple's AU validator (auval)
-        continue-on-error: true
         run: |
           mkdir -p "$HOME/Library/Audio/Plug-Ins/Components"
           cp -R "${{ steps.find.outputs.au }}" "$HOME/Library/Audio/Plug-Ins/Components/"
